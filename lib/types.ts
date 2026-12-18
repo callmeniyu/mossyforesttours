@@ -27,6 +27,7 @@ export type FAQType = {
 export type TourDetailsType = {
     about: string
     itinerary: string
+    pickupOption?: "admin" | "user"
     pickupLocations: string[]
     pickupGuidelines?: string
     notes: string[]
@@ -46,6 +47,7 @@ export type TourType = {
     packageType: string
     duration: string
     period: "Half-Day" | "Full-Day"
+    status?: "draft" | "published" | "active" | "sold"
     bookedCount: string | number
     rating?: number
     reviewCount?: number // Actual user reviews

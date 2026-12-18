@@ -8,6 +8,7 @@ import { useBooking } from "@/context/BookingContext";
 import { format } from "date-fns";
 import { useToast } from "@/context/ToastContext";
 import { useCurrency } from "@/context/CurrencyContext";
+import { tourApi } from "@/lib/tourApi";
 
 const PAYMENT_DOWN_MESSAGE = "Payment is down currently. Please contact us on WhatsApp for reservation.";
 
@@ -33,6 +34,10 @@ export default function UserInfoPage() {
   const [paymentMethod, setPaymentMethod] = useState<"stripe" | "commercepay">("stripe");
 
   const [pickupOptions, setPickupOptions] = useState<string[]>([]);
+  const [tourPickupOption, setTourPickupOption] = useState<"admin" | "user">("user");
+  const [tourPickupLocations, setTourPickupLocations] = useState<string[]>([]);
+  const [tourPickupCaption, setTourPickupCaption] = useState<string>("");
+  const [loadingTourPickup, setLoadingTourPickup] = useState(false);
   const [countries, setCountries] = useState<Country[]>([]);
   const [loadingCountries, setLoadingCountries] = useState(true);
 
@@ -169,6 +174,39 @@ export default function UserInfoPage() {
       setPickupOptions(locations);
       // Don't set default pickup location - let user enter it
     }
+
+    // For tours, fetch latest pickup configuration (admin-defined list vs customer manual + caption)
+    if (booking?.packageType === "tour" && booking?.packageId) {
+      let active = true;
+      setLoadingTourPickup(true);
+      tourApi
+        .getTourById(booking.packageId)
+        .then((res) => {
+          if (!active || !res?.success || !res.data) return;
+          const details = res.data.details;
+          const locations = Array.isArray(details?.pickupLocations)
+            ? details.pickupLocations.map((l: string) => l.trim()).filter(Boolean)
+            : [];
+          const option: "admin" | "user" =
+            details?.pickupOption === "admin" && locations.length > 0 ? "admin" : "user";
+          setTourPickupOption(option);
+          setTourPickupLocations(locations);
+          setTourPickupCaption(details?.pickupGuidelines || "");
+          if (option === "admin") {
+            setPickupLocation((prev) => (locations.includes(prev) ? prev : ""));
+          }
+        })
+        .catch((err) => {
+          console.warn("Failed to load tour pickup settings, using fallback:", err);
+        })
+        .finally(() => {
+          if (active) setLoadingTourPickup(false);
+        });
+
+      return () => {
+        active = false;
+      };
+    }
   }, [booking, router]);
 
   if (!booking) {
@@ -231,23 +269,26 @@ export default function UserInfoPage() {
       return;
     }
 
-    // Pickup location validation - minimum 10 characters
-    if (!pickupLocation || pickupLocation.trim().length < 10) {
-      showToast({
-        type: "error",
-        title: "Invalid Pickup Location",
-        message: "Pickup location must be at least 10 characters long.",
-      });
-      return;
-    }
-
-    if (!pickupLocation && pickupOptions.length > 0) {
-      showToast({
-        type: "error",
-        title: "Missing Pickup Location",
-        message: "Please select a pickup location.",
-      });
-      return;
+    // Pickup location validation
+    if (booking.packageType === "tour" && tourPickupOption === "admin") {
+      if (!pickupLocation || !tourPickupLocations.includes(pickupLocation)) {
+        showToast({
+          type: "error",
+          title: "Missing Pickup Location",
+          message: "Please select a pickup location from the list.",
+        });
+        return;
+      }
+    } else {
+      // Manual pickup location validation - minimum 10 characters
+      if (!pickupLocation || pickupLocation.trim().length < 10) {
+        showToast({
+          type: "error",
+          title: "Invalid Pickup Location",
+          message: "Pickup location must be at least 10 characters long.",
+        });
+        return;
+      }
     }
 
     // Construct Booking Data
@@ -274,7 +315,7 @@ export default function UserInfoPage() {
       // Default to Stripe
       router.push(`/payment?bookingData=${encodedBookingData}&amount=${finalPrice}`);
     }
-  }, [fullName, email, countryCode, phone, pickupLocation, pickupOptions, booking, priceNum, finalPrice, paymentMethod, router, showToast]);
+  }, [fullName, email, countryCode, phone, pickupLocation, pickupOptions, tourPickupOption, tourPickupLocations, booking, priceNum, finalPrice, paymentMethod, router, showToast]);
 
   // Format Date for Display
   const displayDate = booking.date ? format(new Date(booking.date), "d MMM yyyy") : "";
@@ -367,16 +408,68 @@ export default function UserInfoPage() {
                 {!countryCode && <p className="text-xs text-amber-600 mt-1">Please select a country before entering your phone number</p>}
               </label>
 
-              <label className="flex flex-col gap-2 text-sm font-medium text-text-primary">
+              <label className="flex flex-col gap-2 text-sm font-medium text-text-primary md:col-span-2">
                 Pickup location
-                <div className="flex items-center gap-3 px-4 py-3 rounded-xl border border-neutral-200 bg-white ">
-                  <FiMapPin className="text-secondary" />
-                  <input type="text" value={pickupLocation} onChange={(e) => setPickupLocation(e.target.value)} placeholder="Enter your hotel name or pickup location" className="w-full bg-transparent outline-none focus:ring-0 focus:outline-none focus:shadow-none text-text-primary" />
-                </div>
-                {pickupOptions.length > 0 && (
-                  <div className="text-xs text-gray-600 mt-1">
-                    <span className="font-medium">Available locations:</span> {pickupOptions.join(", ")}
-                  </div>
+                {booking.packageType === "tour" && tourPickupOption === "admin" ? (
+                  <>
+                    <div className="flex items-center gap-3 px-4 py-3 rounded-xl border border-neutral-200 bg-white">
+                      <FiMapPin className="text-secondary flex-shrink-0" />
+                      <select
+                        value={pickupLocation}
+                        onChange={(e) => setPickupLocation(e.target.value)}
+                        disabled={loadingTourPickup}
+                        className="w-full bg-transparent outline-none focus:ring-0 focus:outline-none focus:shadow-none text-text-primary"
+                      >
+                        <option value="">
+                          {loadingTourPickup
+                            ? "Loading pickup locations..."
+                            : "Select a pickup location"}
+                        </option>
+                        {tourPickupLocations.map((loc) => (
+                          <option key={loc} value={loc}>
+                            {loc}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <p className="text-xs text-gray-500 mt-1">
+                      Select one of the designated pickup points for this tour.
+                    </p>
+                  </>
+                ) : booking.packageType === "tour" ? (
+                  <>
+                    <div className="flex items-center gap-3 px-4 py-3 rounded-xl border border-neutral-200 bg-white">
+                      <FiMapPin className="text-secondary flex-shrink-0" />
+                      <input
+                        type="text"
+                        value={pickupLocation}
+                        onChange={(e) => setPickupLocation(e.target.value)}
+                        placeholder="Enter your hotel name or pickup location"
+                        className="w-full bg-transparent outline-none focus:ring-0 focus:outline-none focus:shadow-none text-text-primary"
+                      />
+                    </div>
+                    {tourPickupCaption ? (
+                      <p className="text-xs text-gray-600 mt-1 leading-relaxed">
+                        {tourPickupCaption}
+                      </p>
+                    ) : (
+                      <p className="text-xs text-gray-500 mt-1">
+                        Enter your hotel, hostel, or exact pickup address in Cameron Highlands.
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <div className="flex items-center gap-3 px-4 py-3 rounded-xl border border-neutral-200 bg-white ">
+                      <FiMapPin className="text-secondary" />
+                      <input type="text" value={pickupLocation} onChange={(e) => setPickupLocation(e.target.value)} placeholder="Enter your hotel name or pickup location" className="w-full bg-transparent outline-none focus:ring-0 focus:outline-none focus:shadow-none text-text-primary" />
+                    </div>
+                    {pickupOptions.length > 0 && (
+                      <div className="text-xs text-gray-600 mt-1">
+                        <span className="font-medium">Available locations:</span> {pickupOptions.join(", ")}
+                      </div>
+                    )}
+                  </>
                 )}
               </label>
             </div>
