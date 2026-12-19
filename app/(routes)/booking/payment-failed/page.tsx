@@ -106,10 +106,10 @@ export default function PaymentFailedPage() {
             <p className="text-xs text-gray-500">
               Need help? Contact our support team at{" "}
               <a
-                href="mailto:Mossyforesttours@gmail.com"
+                href="mailto:hello@mossyforest.my"
                 className="text-primary_green hover:underline"
               >
-                Mossyforesttours@gmail.com
+                hello@mossyforest.my
               </a>
             </p>
           </div>

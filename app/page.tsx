@@ -148,23 +148,11 @@ export default function Home() {
               <FiMapPin className="text-secondary" />
               Cameron Highlands, Malaysia
             </div>
-            <h1 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold leading-tight">
-              Quietly elevated journeys across the Highlands.
-            </h1>
-            <p className="text-text-secondary text-sm sm:text-base md:text-lg leading-relaxed max-w-2xl mx-auto md:mx-0">
-              Curated tours, balanced pacing, and tasteful stays—designed for
-              travelers who value calm, thoughtful details.
-            </p>
+            <h1 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold leading-tight">Quietly elevated journeys across the Highlands.</h1>
+            <p className="text-text-secondary text-sm sm:text-base md:text-lg leading-relaxed max-w-2xl mx-auto md:mx-0">Curated tours, balanced pacing, and tasteful stays—designed for travelers who value calm, thoughtful details.</p>
             <div className="flex flex-wrap gap-2 sm:gap-3 text-xs sm:text-sm text-text-secondary justify-center md:justify-start">
-              {[
-                "Trusted local guides",
-                "Flexible pickups",
-                "Small groups",
-              ]?.map((item) => (
-                <span
-                  key={item}
-                  className="px-3 py-1.5 rounded-full bg-white border border-neutral-200"
-                >
+              {["Trusted local guides", "Flexible pickups", "Small groups"]?.map((item) => (
+                <span key={item} className="px-3 py-1.5 rounded-full bg-white border border-neutral-200">
                   {item}
                 </span>
               ))}
@@ -201,49 +189,22 @@ export default function Home() {
                     <Link href={`/tours/${tour.slug}`} className="block h-full">
                       <div className="h-80 min-w-max rounded-3xl overflow-hidden bg-white border border-neutral-200 shadow-soft hover:shadow-strong transition-all duration-300">
                         <div className="relative h-full">
-                          <Image
-                            src={tour.image}
-                            alt={tour.title}
-                            fill
-                            className="object-cover h-full"
-                            priority={index === 0}
-                          />
+                          <Image src={tour.image} alt={tour.title} fill className="object-cover h-full" priority={index === 0} />
                           <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent" />
 
-                          {tour.label && (
-                            <span
-                              className={`absolute top-4 left-4 px-3 py-1.5 rounded-full text-xs font-semibold shadow-sm ${getLabelStyles(
-                                tour.label,
-                              )}`}
-                            >
-                              {tour.label}
-                            </span>
-                          )}
+                          {tour.label && <span className={`absolute top-4 left-4 px-3 py-1.5 rounded-full text-xs font-semibold shadow-sm ${getLabelStyles(tour.label)}`}>{tour.label}</span>}
 
                           <div className="absolute bottom-4 left-4 right-4 text-white">
-                            <h3 className="text-xl font-bold mb-3">
-                              {tour.title}
-                            </h3>
+                            <h3 className="text-xl font-bold mb-3">{tour.title}</h3>
                             <div className="space-y-1">
                               <div className="flex items-center gap-2">
-                                <span className="text-2xl font-bold">
-                                  RM {tour.newPrice}
-                                </span>
-                                {tour.oldPrice &&
-                                  tour.oldPrice > tour.newPrice && (
-                                    <>
-                                      <span className="text-sm text-white/70 line-through">
-                                        RM {tour.oldPrice}
-                                      </span>
-                                      <span className="text-xs bg-red-500 text-white px-2 py-0.5 rounded-full font-semibold">
-                                        {Math.round(
-                                          (1 - tour.newPrice / tour.oldPrice) *
-                                            100,
-                                        )}
-                                        % OFF
-                                      </span>
-                                    </>
-                                  )}
+                                <span className="text-2xl font-bold">RM {tour.newPrice}</span>
+                                {tour.oldPrice && tour.oldPrice > tour.newPrice && (
+                                  <>
+                                    <span className="text-sm text-white/70 line-through">RM {tour.oldPrice}</span>
+                                    <span className="text-xs bg-red-500 text-white px-2 py-0.5 rounded-full font-semibold">{Math.round((1 - tour.newPrice / tour.oldPrice) * 100)}% OFF</span>
+                                  </>
+                                )}
                               </div>
                               <HomeTourPriceDisplay price={tour.newPrice} />
                             </div>
@@ -263,11 +224,7 @@ export default function Home() {
       <section className="max-w-6xl mx-auto px-4 pb-14 space-y-6">
         <div className="flex flex-col gap-1">
           <h2 className="text-2xl font-bold">Featured tours</h2>
-          <p className="text-text-secondary text-sm">
-            {isLoading
-              ? "Loading tours..."
-              : `${tours.length} departures ready to book.`}
-          </p>
+          <p className="text-text-secondary text-sm">{isLoading ? "Loading tours..." : `${tours.length} departures ready to book.`}</p>
         </div>
 
         {isLoading ? (
@@ -283,23 +240,7 @@ export default function Home() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {tours.map((tour) => (
-              <ModernTourCardHome
-                key={tour._id}
-                id={tour._id}
-                slug={tour.slug}
-                title={tour.title}
-                description={tour.description}
-                image={tour.image}
-                duration={tour.duration}
-                price={tour.newPrice}
-                originalPrice={tour.oldPrice}
-                rating={tour.rating || 4.8}
-                reviewCount={tour.adminReviewCount ?? tour.reviewCount ?? 220}
-                label={tour.label || undefined}
-                category={tour.type}
-                bookedCount={tour.bookedCount}
-                type={tour.type}
-              />
+              <ModernTourCardHome key={tour._id} id={tour._id} slug={tour.slug} title={tour.title} description={tour.description} image={tour.image} duration={tour.duration} price={tour.newPrice} originalPrice={tour.oldPrice} rating={tour.rating || 4.8} reviewCount={tour.adminReviewCount ?? tour.reviewCount ?? 220} label={tour.label || undefined} category={tour.type} bookedCount={tour.bookedCount} type={tour.type} />
             ))}
           </div>
         )}
@@ -309,22 +250,13 @@ export default function Home() {
       <section className="max-w-6xl mx-auto px-3 pb-16">
         <div className="rounded-3xl border border-neutral-200 bg-white shadow-soft py-6 px-4 md:p-8 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div>
-            <p className="text-sm uppercase tracking-[0.2em] text-text-light mb-2">
-              Need a hand?
-            </p>
-            <h3 className="text-2xl font-semibold mb-2">
-              We curate calm, well-paced itineraries.
-            </h3>
-            <p className="text-text-secondary text-sm">
-              Do email-real humans will help you pick.
-            </p>
+            <p className="text-sm uppercase tracking-[0.2em] text-text-light mb-2">Need a hand?</p>
+            <h3 className="text-2xl font-semibold mb-2">We curate calm, well-paced itineraries.</h3>
+            <p className="text-text-secondary text-sm">Do email-real humans will help you pick.</p>
           </div>
           <div className="flex flex-wrap gap-3 text-sm font-semibold">
-            <a
-              href="mailto:mossyforesttours@gmail.com"
-              className="px-4 py-2 rounded-full bg-primary text-white hover:bg-primary-dark transition-colors"
-            >
-              ✉️ mossyforesttours@gmail.com
+            <a href="mailto:hello@mossyforest.my" className="px-4 py-2 rounded-full bg-primary text-white hover:bg-primary-dark transition-colors">
+              ✉️ hello@mossyforest.my
             </a>
           </div>
         </div>
@@ -334,9 +266,7 @@ export default function Home() {
       <section className="max-w-6xl mx-auto px-4 pb-16">
         <div className="flex flex-col gap-1 mb-6">
           <h2 className="text-2xl font-bold">Stories from the Highlands</h2>
-          <p className="text-text-secondary text-sm">
-            Discover travel tips, local insights, and highland inspiration
-          </p>
+          <p className="text-text-secondary text-sm">Discover travel tips, local insights, and highland inspiration</p>
         </div>
 
         {isBlogsLoading ? (

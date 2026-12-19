@@ -15,9 +15,7 @@ export default function Footer() {
             Mossy Forest
             <div className="text-lg font-medium text-text-secondary">Tours</div>
           </div>
-          <p className="text-sm text-text-secondary leading-relaxed">
-            Calm, well-paced itineraries crafted for modern travelers.
-          </p>
+          <p className="text-sm text-text-secondary leading-relaxed">Calm, well-paced itineraries crafted for modern travelers.</p>
         </div>
 
         <div>
@@ -51,11 +49,8 @@ export default function Footer() {
       <div className="max-w-7xl mx-auto mt-10 flex flex-col md:flex-row md:items-center md:justify-between gap-4 text-xs text-text-secondary">
         <div>© 2025 Mossy Forest Tours. All rights reserved.</div>
         <div className="flex items-center gap-3 text-sm">
-          <a
-            href="mailto:mossyforesttours@gmail.com"
-            className="hover:text-primary transition-colors"
-          >
-            mossyforesttours@gmail.com
+          <a href="mailto:hello@mossyforest.my" className="hover:text-primary transition-colors">
+            hello@mossyforest.my
           </a>
           <span className="hidden md:inline text-neutral-300">|</span>
         </div>
