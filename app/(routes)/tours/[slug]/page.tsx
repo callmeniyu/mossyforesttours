@@ -508,7 +508,7 @@ export default function TourDetailPage() {
                           >
                             <div className="font-semibold">{slot.time}</div>
                             {!isDisabled && <div className={`text-xs mt-1 ${isSelected ? "text-white/80" : "text-text-light"}`}>Seats available</div>}
-                            {isDisabled && <div className="text-xs mt-1">{slot.isAvailable ? "Full" : "Closed"}</div>}
+                            {isDisabled && <div className="text-xs mt-1">{slot.isAvailable ? "Full" : "Sold Out"}</div>}
                             {slot.bookedCount === 0 && !isDisabled && <div className={`absolute -top-1 -right-1 w-3 h-3 rounded-full ${isSelected ? "bg-yellow-300" : "bg-accent"}`} />}
                           </button>
                         );
@@ -905,7 +905,7 @@ export default function TourDetailPage() {
                           >
                             <div className="font-semibold">{slot.time}</div>
                             {!isDisabled && <div className={`text-xs mt-1 ${isSelected ? "text-white/80" : "text-text-light"}`}>Seats available</div>}
-                            {isDisabled && <div className="text-xs mt-1">{slot.isAvailable ? "Full" : "Closed"}</div>}
+                            {isDisabled && <div className="text-xs mt-1">{slot.isAvailable ? "Full" : "Sold Out"}</div>}
                             {slot.bookedCount === 0 && !isDisabled && <div className={`absolute -top-1 -right-1 w-3 h-3 rounded-full ${isSelected ? "bg-yellow-300" : "bg-accent"}`} />}
                           </button>
                         );
