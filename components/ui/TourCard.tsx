@@ -49,10 +49,19 @@ export default function TourCard({
   label,
 }: TourCardProps) {
   const [actualReviewCount, setActualReviewCount] = useState(0);
-  // Use adminReviewCount if available, otherwise fall back to reviewCount
-  const adminPredefinedCount = adminReviewCount ?? reviewCount ?? 0;
-  const [combinedReviewCount, setCombinedReviewCount] =
-    useState(adminPredefinedCount);
+  const resolveCombinedCount = (actual: number) => {
+    if (adminReviewCount && adminReviewCount > 0) {
+      return adminReviewCount + actual;
+    }
+    return Math.max(reviewCount || 0, actual);
+  };
+  const [combinedReviewCount, setCombinedReviewCount] = useState(() =>
+    resolveCombinedCount(0)
+  );
+
+  useEffect(() => {
+    setCombinedReviewCount(resolveCombinedCount(actualReviewCount));
+  }, [adminReviewCount, reviewCount, actualReviewCount]);
 
   useEffect(() => {
     // Fetch actual reviews from API to get real count
@@ -65,9 +74,7 @@ export default function TourCard({
         if (data.success) {
           const actualCount = data.data?.length || 0;
           setActualReviewCount(actualCount);
-          // Use admin's predefined value + actual reviews
-          const predefined = adminReviewCount ?? reviewCount ?? 0;
-          setCombinedReviewCount(predefined + actualCount);
+          setCombinedReviewCount(resolveCombinedCount(actualCount));
         }
       } catch (err) {
         console.warn("Failed to fetch actual reviews:", err);
@@ -192,9 +199,7 @@ export default function TourCard({
           )}
 
           {/* Review/Rating Badge moved from image top */}
-          {rating !== undefined &&
-            combinedReviewCount !== undefined &&
-            combinedReviewCount > 0 && (
+          {combinedReviewCount > 0 && (
               <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-50 border border-amber-200">
                 <svg
                   className="w-4 h-4 text-amber-500 fill-current"
@@ -203,7 +208,7 @@ export default function TourCard({
                   <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
                 </svg>
                 <span className="text-sm font-semibold text-gray-800">
-                  {rating.toFixed(1)}
+                  {(rating ?? 0).toFixed(1)}
                 </span>
                 <span className="text-xs text-gray-500">
                   ({formatBookedCount(combinedReviewCount)})

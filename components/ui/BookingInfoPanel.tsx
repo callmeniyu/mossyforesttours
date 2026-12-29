@@ -146,11 +146,11 @@ export default function BookingInfoPanel({
         <div className="flex justify-between">
           <h4 className="text-lg font-semibold">
             Bank Charge{" "}
-            <span className="text-desc_gray text-sm font-medium">(2.8%)</span>
+            <span className="text-desc_gray text-sm font-medium">(3%)</span>
           </h4>
           <h4 className="text-lg font-semibold">
             {" "}
-            RM {(total * 0.028).toFixed(2)}
+            RM {(total * 0.03).toFixed(2)}
           </h4>
         </div>
         <div className="flex justify-between">
@@ -167,7 +167,7 @@ export default function BookingInfoPanel({
         <h4 className="text-2xl font-semibold">Total</h4>
         <h4 className="text-2xl font-semibold">
           {" "}
-          RM {(total + total * 0.028).toFixed(2)}
+          RM {(total + Math.round(total * 0.03 * 100) / 100).toFixed(2)}
         </h4>
       </div>
       <div

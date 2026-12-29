@@ -17,7 +17,8 @@ type ModernTourCardHomeProps = {
   price: number;
   originalPrice?: number;
   rating: number;
-  reviewCount: number; // Admin's predefined review count (passed as reviewCount for backward compatibility)
+  reviewCount: number;
+  adminReviewCount?: number;
   label?: string;
   category: string;
   bookedCount?: number | string;
@@ -35,15 +36,24 @@ export default function ModernTourCardHome({
   originalPrice,
   rating,
   reviewCount,
+  adminReviewCount,
   label,
   category,
   bookedCount,
   type,
 }: ModernTourCardHomeProps) {
   const [actualReviewCount, setActualReviewCount] = useState(0);
-  const [combinedReviewCount, setCombinedReviewCount] = useState(
-    reviewCount || 0,
+  const resolveCombined = (actual: number) =>
+    adminReviewCount && adminReviewCount > 0
+      ? adminReviewCount + actual
+      : Math.max(reviewCount || 0, actual);
+  const [combinedReviewCount, setCombinedReviewCount] = useState(() =>
+    resolveCombined(0)
   );
+
+  useEffect(() => {
+    setCombinedReviewCount(resolveCombined(actualReviewCount));
+  }, [adminReviewCount, reviewCount, actualReviewCount]);
 
   useEffect(() => {
     // Fetch actual reviews from API to get real count
@@ -56,15 +66,14 @@ export default function ModernTourCardHome({
         if (data.success) {
           const actualCount = data.data?.length || 0;
           setActualReviewCount(actualCount);
-          // reviewCount prop now contains adminReviewCount (admin's predefined value)
-          setCombinedReviewCount((reviewCount || 0) + actualCount);
+          setCombinedReviewCount(resolveCombined(actualCount));
         }
       } catch (err) {
         console.warn("Failed to fetch actual reviews:", err);
       }
     };
     fetchActualReviews();
-  }, [id, reviewCount]); // reviewCount here is actually adminReviewCount from parent
+  }, [id, reviewCount, adminReviewCount]);
 
   const { convertToUSD, convertToEUR } = useCurrency();
 

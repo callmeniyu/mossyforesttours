@@ -1,0 +1,174 @@
+"use client";
+
+import { useEffect, useState, Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { hitpayApi } from "@/lib/hitpayApi";
+import { FiCheckCircle, FiClock, FiAlertTriangle, FiArrowRight } from "react-icons/fi";
+
+function HitPayStatusContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const referenceNumber = searchParams.get("ref") || "";
+
+  const [statusData, setStatusData] = useState<any>(null);
+  const [error, setError] = useState<string>("");
+  const [attempts, setAttempts] = useState(0);
+
+  useEffect(() => {
+    if (!referenceNumber) {
+      setError("Missing payment reference number.");
+      return;
+    }
+
+    let cancelled = false;
+    let timer: NodeJS.Timeout | undefined;
+
+    const poll = async (count: number) => {
+      try {
+        // Webhook is the sole source of truth — this endpoint is strictly read-only.
+        const res = await hitpayApi.getStatus(referenceNumber);
+        if (cancelled) return;
+        const data = res?.data;
+        setStatusData(data);
+        setAttempts(count + 1);
+
+        if (data?.status === "COMPLETED" && data?.booking?.id) {
+          setTimeout(() => {
+            if (!cancelled) {
+              router.push(`/booking/confirmation/${data.booking.id}`);
+            }
+          }, 1500);
+          return;
+        }
+
+        if (
+          ["FAILED", "EXPIRED", "RECOVERY_REQUIRED", "MANUAL_REFUND_REQUIRED", "REFUNDED"].includes(
+            data?.status
+          )
+        ) {
+          return;
+        }
+
+        if (count < 30) {
+          timer = setTimeout(() => poll(count + 1), 2500);
+        }
+      } catch (err: any) {
+        if (cancelled) return;
+        if (count < 5) {
+          timer = setTimeout(() => poll(count + 1), 2500);
+        } else {
+          setError(err?.message || "Unable to verify payment status right now.");
+        }
+      }
+    };
+
+    poll(0);
+
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [referenceNumber, router]);
+
+  const status = statusData?.status || "PENDING";
+
+  return (
+    <div className="min-h-screen bg-neutral-50 pt-28 pb-16 px-4">
+      <div className="max-w-xl mx-auto bg-white border border-neutral-200 rounded-2xl shadow-lg p-8 text-center">
+        {error ? (
+          <>
+            <FiAlertTriangle className="mx-auto text-red-500 text-5xl mb-4" />
+            <h1 className="text-2xl font-bold text-gray-900 mb-2">Verification Error</h1>
+            <p className="text-gray-600 mb-6">{error}</p>
+            <Link
+              href="/tours"
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-primary_green text-white font-semibold"
+            >
+              Back to Tours
+            </Link>
+          </>
+        ) : status === "COMPLETED" && statusData?.booking?.id ? (
+          <>
+            <FiCheckCircle className="mx-auto text-green-600 text-5xl mb-4" />
+            <h1 className="text-2xl font-bold text-gray-900 mb-2">Booking Confirmed!</h1>
+            <p className="text-gray-600 mb-2">
+              Reference: <span className="font-mono font-semibold">{referenceNumber}</span>
+            </p>
+            <p className="text-sm text-gray-500 mb-6">
+              Total Paid: <strong>RM {statusData.total}</strong>. Redirecting to your confirmation...
+            </p>
+            <Link
+              href={`/booking/confirmation/${statusData.booking.id}`}
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-primary_green text-white font-semibold"
+            >
+              View Booking Confirmation <FiArrowRight />
+            </Link>
+          </>
+        ) : status === "RECOVERY_REQUIRED" || status === "MANUAL_REFUND_REQUIRED" ? (
+          <>
+            <FiAlertTriangle className="mx-auto text-amber-500 text-5xl mb-4" />
+            <h1 className="text-2xl font-bold text-gray-900 mb-2">Payment Received — Manual Review</h1>
+            <p className="text-gray-600 mb-4">
+              Your payment (Ref: <span className="font-mono font-semibold">{referenceNumber}</span>) was
+              received successfully, and our team is finalizing your booking or arranging a full manual
+              refund. You will be contacted shortly via email.
+            </p>
+            <Link
+              href="/tours"
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-primary_green text-white font-semibold"
+            >
+              Return Home
+            </Link>
+          </>
+        ) : status === "FAILED" || status === "EXPIRED" ? (
+          <>
+            <FiAlertTriangle className="mx-auto text-red-500 text-5xl mb-4" />
+            <h1 className="text-2xl font-bold text-gray-900 mb-2">
+              Payment {status === "EXPIRED" ? "Expired" : "Not Completed"}
+            </h1>
+            <p className="text-gray-600 mb-6">
+              No booking was created for reference <span className="font-mono">{referenceNumber}</span>.
+              If money was deducted from your bank, our team will detect and reconcile it automatically.
+            </p>
+            <Link
+              href="/tours"
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-primary_green text-white font-semibold"
+            >
+              Try Again
+            </Link>
+          </>
+        ) : (
+          <>
+            <div className="animate-spin rounded-full h-14 w-14 border-b-4 border-primary_green mx-auto mb-5" />
+            <h1 className="text-2xl font-bold text-gray-900 mb-2">Confirming Your Payment</h1>
+            <p className="text-gray-600 mb-2">
+              Waiting for secure webhook confirmation from HitPay...
+            </p>
+            <p className="text-xs text-gray-500 mb-4 font-mono">
+              Ref: {referenceNumber} {attempts > 0 ? `(check ${attempts})` : ""}
+            </p>
+            <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 text-xs text-blue-800 flex items-center gap-2 justify-center">
+              <FiClock />
+              <span>Please keep this tab open. FPX & DuitNow confirmations usually arrive within seconds.</span>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function HitPayStatusPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-neutral-50 pt-28 pb-16 px-4 text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary_green mx-auto" />
+        </div>
+      }
+    >
+      <HitPayStatusContent />
+    </Suspense>
+  );
+}
