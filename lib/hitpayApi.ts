@@ -24,6 +24,7 @@ export interface HitPayMethodsResponse {
 export interface CreateHitPayRequestInput {
   bookingType: "single" | "cart";
   selectedMethod?: string;
+  returnOrigin?: string;
   packageType?: "tour" | "transfer";
   packageId?: string;
   date?: string;

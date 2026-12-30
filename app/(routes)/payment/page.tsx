@@ -19,6 +19,7 @@ import {
   FiCreditCard,
   FiClock,
   FiExternalLink,
+  FiDownload,
 } from "react-icons/fi";
 
 declare global {
@@ -310,6 +311,7 @@ function PaymentPageContent() {
         ? {
             bookingType: "cart" as const,
             selectedMethod: selectedHitPayMethod || undefined,
+            returnOrigin: window.location.origin,
             cartId: bookingData.cartData?.cartId,
             userEmail: bookingData.contactInfo?.email,
             contactInfo: bookingData.contactInfo,
@@ -317,6 +319,7 @@ function PaymentPageContent() {
         : {
             bookingType: "single" as const,
             selectedMethod: selectedHitPayMethod || undefined,
+            returnOrigin: window.location.origin,
             packageType: bookingData.packageType,
             packageId: bookingData.packageId,
             date: bookingData.date,
@@ -359,12 +362,18 @@ function PaymentPageContent() {
       // Otherwise try HitPay Drop-in JS overlay inside our domain first
       const scriptUrl = res.dropInScriptUrl || dropInScriptUrl;
       const host = res.checkoutHost || checkoutHost;
-      if (scriptUrl && res.paymentRequestId) {
+      if (scriptUrl && res.paymentRequestId && host) {
         const loaded = await loadHitPayScript(scriptUrl);
         if (loaded && window.HitPay) {
+          let hitpayDomain = "hit-pay.com";
+          try {
+            hitpayDomain = new URL(host).host;
+          } catch {
+            hitpayDomain = hitpayEnv === "production" ? "securecheckout.hit-pay.com" : "sandbox.hit-pay.com";
+          }
           window.HitPay.init(
             res.checkoutUrl || `${host}/`,
-            { domain: window.location.origin },
+            { scheme: "https", domain: hitpayDomain },
             {
               onClose: () => {
                 // Keep reference handy; user can reopen or check status
@@ -513,6 +522,32 @@ function PaymentPageContent() {
   const qrIsMockUrl = Boolean(
     qrData?.qrCode && qrData.qrCode.startsWith("http")
   );
+  const qrDisplayUrl = qrIsImage
+    ? qrImageSrc
+    : qrData?.qrCode
+      ? `https://api.qrserver.com/v1/create-qr-code/?size=520x520&data=${encodeURIComponent(
+          qrData.qrCode
+        )}`
+      : "";
+
+  const handleDownloadQr = async () => {
+    if (!qrDisplayUrl) return;
+    const filename = `hitpay-qr-${hitpayRef || "payment"}.png`;
+    try {
+      const response = await fetch(qrDisplayUrl);
+      const blob = await response.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = blobUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(blobUrl);
+    } catch {
+      window.open(qrDisplayUrl, "_blank", "noopener,noreferrer");
+    }
+  };
   const formattedCountdown =
     qrCountdown !== null
       ? `${String(Math.floor(qrCountdown / 60)).padStart(2, "0")}:${String(
@@ -688,6 +723,13 @@ function PaymentPageContent() {
                   <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                     <button
                       type="button"
+                      onClick={handleDownloadQr}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-emerald-600 text-emerald-700 bg-white hover:bg-emerald-50 text-sm font-semibold"
+                    >
+                      <FiDownload /> Download QR
+                    </button>
+                    <button
+                      type="button"
                       onClick={() =>
                         router.push(`/payment/hitpay-status?ref=${encodeURIComponent(hitpayRef)}`)
                       }
@@ -749,8 +791,10 @@ function PaymentPageContent() {
                   </button>
 
                   {hitpayRef && (
-                    <div className="text-center text-xs text-gray-600">
-                      Payment created (Ref: <span className="font-mono">{hitpayRef}</span>).{" "}
+                    <div className="text-center text-xs text-gray-600 space-x-3">
+                      <span>
+                        Payment created (Ref: <span className="font-mono">{hitpayRef}</span>).
+                      </span>
                       <button
                         type="button"
                         onClick={() =>
@@ -760,6 +804,14 @@ function PaymentPageContent() {
                       >
                         Check payment status
                       </button>
+                      {hitpayCheckoutUrl && (
+                        <a
+                          href={hitpayCheckoutUrl}
+                          className="underline text-blue-700 font-medium inline-flex items-center gap-1"
+                        >
+                          Open HitPay checkout directly <FiExternalLink />
+                        </a>
+                      )}
                     </div>
                   )}
                 </>

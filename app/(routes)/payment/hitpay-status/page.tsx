@@ -10,10 +10,13 @@ function HitPayStatusContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const referenceNumber = searchParams.get("ref") || "";
+  const urlStatusHint = (searchParams.get("status") || "").toLowerCase();
 
   const [statusData, setStatusData] = useState<any>(null);
   const [error, setError] = useState<string>("");
   const [attempts, setAttempts] = useState(0);
+  const [pollTrigger, setPollTrigger] = useState(0);
+  const [pollingDone, setPollingDone] = useState(false);
 
   useEffect(() => {
     if (!referenceNumber) {
@@ -21,6 +24,7 @@ function HitPayStatusContent() {
       return;
     }
 
+    setPollingDone(false);
     let cancelled = false;
     let timer: NodeJS.Timeout | undefined;
 
@@ -34,6 +38,7 @@ function HitPayStatusContent() {
         setAttempts(count + 1);
 
         if (data?.status === "COMPLETED" && data?.booking?.id) {
+          setPollingDone(true);
           setTimeout(() => {
             if (!cancelled) {
               router.push(`/booking/confirmation/${data.booking.id}`);
@@ -42,22 +47,28 @@ function HitPayStatusContent() {
           return;
         }
 
-        if (
-          ["FAILED", "EXPIRED", "RECOVERY_REQUIRED", "MANUAL_REFUND_REQUIRED", "REFUNDED"].includes(
-            data?.status
-          )
-        ) {
+        if (["FAILED", "EXPIRED", "RECOVERY_REQUIRED", "MANUAL_REFUND_REQUIRED", "REFUNDED"].includes(data?.status)) {
+          setPollingDone(true);
           return;
         }
 
-        if (count < 30) {
+        // If HitPay redirected with explicit cancellation, stop polling after 2 checks
+        if (["canceled", "cancelled", "failed"].includes(urlStatusHint) && count >= 1) {
+          setPollingDone(true);
+          return;
+        }
+
+        if (count < 29) {
           timer = setTimeout(() => poll(count + 1), 2500);
+        } else {
+          setPollingDone(true);
         }
       } catch (err: any) {
         if (cancelled) return;
         if (count < 5) {
           timer = setTimeout(() => poll(count + 1), 2500);
         } else {
+          setPollingDone(true);
           setError(err?.message || "Unable to verify payment status right now.");
         }
       }
@@ -69,7 +80,7 @@ function HitPayStatusContent() {
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [referenceNumber, router]);
+  }, [referenceNumber, router, urlStatusHint, pollTrigger]);
 
   const status = statusData?.status || "PENDING";
 
@@ -81,10 +92,7 @@ function HitPayStatusContent() {
             <FiAlertTriangle className="mx-auto text-red-500 text-5xl mb-4" />
             <h1 className="text-2xl font-bold text-gray-900 mb-2">Verification Error</h1>
             <p className="text-gray-600 mb-6">{error}</p>
-            <Link
-              href="/tours"
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-primary_green text-white font-semibold"
-            >
+            <Link href="/tours" className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-primary_green text-white font-semibold">
               Back to Tours
             </Link>
           </>
@@ -98,10 +106,7 @@ function HitPayStatusContent() {
             <p className="text-sm text-gray-500 mb-6">
               Total Paid: <strong>RM {statusData.total}</strong>. Redirecting to your confirmation...
             </p>
-            <Link
-              href={`/booking/confirmation/${statusData.booking.id}`}
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-primary_green text-white font-semibold"
-            >
+            <Link href={`/booking/confirmation/${statusData.booking.id}`} className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-primary_green text-white font-semibold">
               View Booking Confirmation <FiArrowRight />
             </Link>
           </>
@@ -110,41 +115,51 @@ function HitPayStatusContent() {
             <FiAlertTriangle className="mx-auto text-amber-500 text-5xl mb-4" />
             <h1 className="text-2xl font-bold text-gray-900 mb-2">Payment Received — Manual Review</h1>
             <p className="text-gray-600 mb-4">
-              Your payment (Ref: <span className="font-mono font-semibold">{referenceNumber}</span>) was
-              received successfully, and our team is finalizing your booking or arranging a full manual
-              refund. You will be contacted shortly via email.
+              Your payment (Ref: <span className="font-mono font-semibold">{referenceNumber}</span>) was received successfully, and our team is finalizing your booking or arranging a full manual refund. You will be contacted shortly via email.
             </p>
-            <Link
-              href="/tours"
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-primary_green text-white font-semibold"
-            >
+            <Link href="/tours" className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-primary_green text-white font-semibold">
               Return Home
             </Link>
           </>
-        ) : status === "FAILED" || status === "EXPIRED" ? (
+        ) : status === "FAILED" || status === "EXPIRED" || (pollingDone && ["canceled", "cancelled", "failed"].includes(urlStatusHint)) ? (
           <>
             <FiAlertTriangle className="mx-auto text-red-500 text-5xl mb-4" />
             <h1 className="text-2xl font-bold text-gray-900 mb-2">
-              Payment {status === "EXPIRED" ? "Expired" : "Not Completed"}
+              Payment {status === "EXPIRED" ? "Expired" : urlStatusHint.startsWith("cancel") ? "Cancelled" : "Not Completed"}
             </h1>
             <p className="text-gray-600 mb-6">
-              No booking was created for reference <span className="font-mono">{referenceNumber}</span>.
-              If money was deducted from your bank, our team will detect and reconcile it automatically.
+              No booking was created for reference <span className="font-mono">{referenceNumber}</span>. If money was deducted from your bank, our team will detect and reconcile it automatically.
             </p>
-            <Link
-              href="/tours"
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-primary_green text-white font-semibold"
-            >
+            <Link href="/tours" className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-primary_green text-white font-semibold">
               Try Again
             </Link>
+          </>
+        ) : pollingDone ? (
+          <>
+            <FiClock className="mx-auto text-amber-500 text-5xl mb-4" />
+            <h1 className="text-2xl font-bold text-gray-900 mb-2">Awaiting Webhook Confirmation</h1>
+            <p className="text-gray-600 mb-4">
+              We haven&apos;t received the confirmation webhook from HitPay yet for <span className="font-mono font-semibold">{referenceNumber}</span>.
+              {urlStatusHint === "completed" && " If you are testing locally, ensure your webhook tunnel (e.g. ngrok -> /webhook/hitpay) is running or check Admin Payment Recovery."}
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => setPollTrigger((n) => n + 1)}
+                className="px-5 py-2.5 rounded-xl bg-primary_green text-white font-semibold"
+              >
+                Check Again
+              </button>
+              <Link href="/tours" className="px-5 py-2.5 rounded-xl border border-gray-300 text-gray-700 font-semibold">
+                Back to Tours
+              </Link>
+            </div>
           </>
         ) : (
           <>
             <div className="animate-spin rounded-full h-14 w-14 border-b-4 border-primary_green mx-auto mb-5" />
             <h1 className="text-2xl font-bold text-gray-900 mb-2">Confirming Your Payment</h1>
-            <p className="text-gray-600 mb-2">
-              Waiting for secure webhook confirmation from HitPay...
-            </p>
+            <p className="text-gray-600 mb-2">Waiting for secure webhook confirmation from HitPay...</p>
             <p className="text-xs text-gray-500 mb-4 font-mono">
               Ref: {referenceNumber} {attempts > 0 ? `(check ${attempts})` : ""}
             </p>
