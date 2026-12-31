@@ -125,14 +125,31 @@ function HitPayStatusContent() {
           <>
             <FiAlertTriangle className="mx-auto text-red-500 text-5xl mb-4" />
             <h1 className="text-2xl font-bold text-gray-900 mb-2">
-              Payment {status === "EXPIRED" ? "Expired" : urlStatusHint.startsWith("cancel") ? "Cancelled" : "Not Completed"}
+              Payment {status === "EXPIRED" ? "Expired" : urlStatusHint.startsWith("cancel") ? "Cancelled" : "Failed"}
             </h1>
-            <p className="text-gray-600 mb-6">
-              No booking was created for reference <span className="font-mono">{referenceNumber}</span>. If money was deducted from your bank, our team will detect and reconcile it automatically.
+            <p className="text-gray-600 mb-3">
+              No booking was created for reference <span className="font-mono font-semibold">{referenceNumber}</span>.
             </p>
-            <Link href="/tours" className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-primary_green text-white font-semibold">
-              Try Again
-            </Link>
+            {statusData?.lastError && (
+              <div className="mb-4 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-xs text-red-800">
+                <strong>Reason:</strong> {statusData.lastError}
+              </div>
+            )}
+            <p className="text-xs text-gray-500 mb-6">
+              If money was deducted from your bank or eWallet, please keep your reference number and our team will reconcile or refund it manually.
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => router.back()}
+                className="px-5 py-2.5 rounded-xl bg-primary_green text-white font-semibold"
+              >
+                Try Again
+              </button>
+              <Link href="/tours" className="px-5 py-2.5 rounded-xl border border-gray-300 text-gray-700 font-semibold">
+                Browse Tours
+              </Link>
+            </div>
           </>
         ) : pollingDone ? (
           <>

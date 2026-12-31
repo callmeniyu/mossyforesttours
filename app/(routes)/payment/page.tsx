@@ -87,8 +87,9 @@ function PaymentPageContent() {
   const searchParams = useSearchParams();
   const { showToast } = useToast();
 
+  const stripeEnabled = process.env.NEXT_PUBLIC_ENABLE_STRIPE === "true";
   const initialGateway =
-    searchParams.get("gateway") === "stripe" ? "stripe" : "hitpay";
+    stripeEnabled && searchParams.get("gateway") === "stripe" ? "stripe" : "hitpay";
 
   const [gateway, setGateway] = useState<"hitpay" | "stripe">(initialGateway);
   const [loading, setLoading] = useState(true);
@@ -631,53 +632,55 @@ function PaymentPageContent() {
                 )}
               </div>
 
-              {/* Gateway Tabs */}
-              <div className="grid grid-cols-2 gap-3 p-1.5 bg-neutral-100 rounded-2xl mb-6">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setGateway("hitpay");
-                    setQrData(null);
-                  }}
-                  className={`p-3 rounded-xl text-left transition-all ${
-                    gateway === "hitpay"
-                      ? "bg-white shadow-sm ring-1 ring-emerald-500/30"
-                      : "hover:bg-white/60"
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-sm text-gray-900">HitPay Malaysia</span>
-                    {gateway === "hitpay" && (
-                      <FiCheckCircle className="text-emerald-600 flex-shrink-0" size={16} />
-                    )}
-                  </div>
-                  <p className="text-[11px] text-gray-500 mt-0.5">
-                    FPX, DuitNow QR &amp; eWallets
-                  </p>
-                </button>
+              {/* Gateway Tabs (Stripe temporarily hidden unless NEXT_PUBLIC_ENABLE_STRIPE=true) */}
+              {stripeEnabled && (
+                <div className="grid grid-cols-2 gap-3 p-1.5 bg-neutral-100 rounded-2xl mb-6">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGateway("hitpay");
+                      setQrData(null);
+                    }}
+                    className={`p-3 rounded-xl text-left transition-all ${
+                      gateway === "hitpay"
+                        ? "bg-white shadow-sm ring-1 ring-emerald-500/30"
+                        : "hover:bg-white/60"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-sm text-gray-900">HitPay Malaysia</span>
+                      {gateway === "hitpay" && (
+                        <FiCheckCircle className="text-emerald-600 flex-shrink-0" size={16} />
+                      )}
+                    </div>
+                    <p className="text-[11px] text-gray-500 mt-0.5">
+                      FPX, DuitNow QR &amp; eWallets
+                    </p>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => setGateway("stripe")}
-                  className={`p-3 rounded-xl text-left transition-all ${
-                    gateway === "stripe"
-                      ? "bg-white shadow-sm ring-1 ring-blue-500/30"
-                      : "hover:bg-white/60"
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-sm text-gray-900 flex items-center gap-1.5">
-                      <FiCreditCard size={14} /> Stripe
-                    </span>
-                    {gateway === "stripe" && (
-                      <FiCheckCircle className="text-blue-600 flex-shrink-0" size={16} />
-                    )}
-                  </div>
-                  <p className="text-[11px] text-gray-500 mt-0.5">
-                    International Cards &amp; Apple Pay
-                  </p>
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => setGateway("stripe")}
+                    className={`p-3 rounded-xl text-left transition-all ${
+                      gateway === "stripe"
+                        ? "bg-white shadow-sm ring-1 ring-blue-500/30"
+                        : "hover:bg-white/60"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-sm text-gray-900 flex items-center gap-1.5">
+                        <FiCreditCard size={14} /> Stripe
+                      </span>
+                      {gateway === "stripe" && (
+                        <FiCheckCircle className="text-blue-600 flex-shrink-0" size={16} />
+                      )}
+                    </div>
+                    <p className="text-[11px] text-gray-500 mt-0.5">
+                      International Cards &amp; Apple Pay
+                    </p>
+                  </button>
+                </div>
+              )}
 
               {/* HITPAY PANEL */}
               {gateway === "hitpay" && (

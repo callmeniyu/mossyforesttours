@@ -470,10 +470,10 @@ export default function UserInfoPage() {
               </label>
             </div>
 
-            {/* Payment Method Selection */}
+            {/* Payment Method Selection (Stripe temporarily hidden via NEXT_PUBLIC_ENABLE_STRIPE) */}
             <div className="mt-6 pt-6 border-t border-neutral-200 space-y-3">
               <label className="block text-sm font-semibold text-gray-900">Payment Method</label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className={`grid grid-cols-1 ${process.env.NEXT_PUBLIC_ENABLE_STRIPE === "true" ? "sm:grid-cols-2" : ""} gap-3`}>
                 <label className={`relative flex items-start p-3.5 border-2 rounded-xl cursor-pointer transition-all ${paymentMethod === "hitpay" ? "border-emerald-600 bg-emerald-50/70" : "border-gray-200 bg-white hover:border-gray-300"}`}>
                   <input type="radio" name="payment-method" value="hitpay" checked={paymentMethod === "hitpay"} onChange={() => setPaymentMethod("hitpay")} className="mr-2.5 mt-1 cursor-pointer accent-emerald-600" />
                   <div>
@@ -481,13 +481,15 @@ export default function UserInfoPage() {
                     <span className="block text-xs text-gray-500 mt-0.5">FPX, DuitNow QR, Touch &apos;n Go, GrabPay, ShopeePay &amp; Cards</span>
                   </div>
                 </label>
-                <label className={`relative flex items-start p-3.5 border-2 rounded-xl cursor-pointer transition-all ${paymentMethod === "stripe" ? "border-blue-600 bg-blue-50/70" : "border-gray-200 bg-white hover:border-gray-300"}`}>
-                  <input type="radio" name="payment-method" value="stripe" checked={paymentMethod === "stripe"} onChange={() => setPaymentMethod("stripe")} className="mr-2.5 mt-1 cursor-pointer accent-blue-600" />
-                  <div>
-                    <span className="block text-sm font-semibold text-gray-900">Stripe</span>
-                    <span className="block text-xs text-gray-500 mt-0.5">International Credit / Debit Cards &amp; Apple Pay</span>
-                  </div>
-                </label>
+                {process.env.NEXT_PUBLIC_ENABLE_STRIPE === "true" && (
+                  <label className={`relative flex items-start p-3.5 border-2 rounded-xl cursor-pointer transition-all ${paymentMethod === "stripe" ? "border-blue-600 bg-blue-50/70" : "border-gray-200 bg-white hover:border-gray-300"}`}>
+                    <input type="radio" name="payment-method" value="stripe" checked={paymentMethod === "stripe"} onChange={() => setPaymentMethod("stripe")} className="mr-2.5 mt-1 cursor-pointer accent-blue-600" />
+                    <div>
+                      <span className="block text-sm font-semibold text-gray-900">Stripe</span>
+                      <span className="block text-xs text-gray-500 mt-0.5">International Credit / Debit Cards &amp; Apple Pay</span>
+                    </div>
+                  </label>
+                )}
               </div>
             </div>
 
