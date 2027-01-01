@@ -129,6 +129,8 @@ function PaymentPageContent() {
   const [qrPolling, setQrPolling] = useState(false);
   const [qrCountdown, setQrCountdown] = useState<number | null>(null);
   const idempotencyKeyRef = useRef<Map<string, string>>(new Map());
+  // hitpay.js caches onSuccess from the FIRST HitPay.init call; always read the latest ref from here!
+  const activeHitPayRef = useRef<string>("");
 
   // 1. Parse URL booking data
   useEffect(() => {
@@ -360,6 +362,7 @@ function PaymentPageContent() {
       }
 
       setHitpayRef(res.referenceNumber || "");
+      activeHitPayRef.current = res.referenceNumber || "";
       setHitpayCheckoutUrl(res.checkoutUrl || "");
       if (res.subtotal && res.total) {
         setServerBreakdown({
@@ -394,8 +397,9 @@ function PaymentPageContent() {
             {
               onClose: () => {},
               onSuccess: () => {
+                const latestRef = activeHitPayRef.current || res.referenceNumber || "";
                 router.push(
-                  `/payment/hitpay-status?ref=${encodeURIComponent(res.referenceNumber || "")}`
+                  `/payment/hitpay-status?ref=${encodeURIComponent(latestRef)}`
                 );
               },
               onError: (err: any) => {
