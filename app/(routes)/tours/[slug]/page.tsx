@@ -62,19 +62,13 @@ export default function TourDetailPage() {
           setTour(response.data);
 
           // Fetch actual reviews to get combined count
-          const adminBase =
-            response.data.adminReviewCount && response.data.adminReviewCount > 0
-              ? response.data.adminReviewCount
-              : 0;
+          const adminBase = response.data.adminReviewCount && response.data.adminReviewCount > 0 ? response.data.adminReviewCount : 0;
           try {
             const reviewsRes = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/reviews/tour/${response.data._id}`);
             const reviewsData = await reviewsRes.json();
             if (reviewsData.success) {
               const actualCount = reviewsData.data?.length || 0;
-              const resolved =
-                adminBase > 0
-                  ? adminBase + actualCount
-                  : Math.max(response.data.reviewCount || 0, actualCount);
+              const resolved = adminBase > 0 ? adminBase + actualCount : Math.max(response.data.reviewCount || 0, actualCount);
               setCombinedReviewCount(resolved);
             } else {
               setCombinedReviewCount(Math.max(adminBase, response.data.reviewCount || 0));
@@ -603,7 +597,7 @@ export default function TourDetailPage() {
                   <span className="text-text-primary font-medium">RM {subtotalPrice.toFixed(2)}</span>
                 </div>
                 <div className="flex items-center justify-between text-sm">
-                  <span className="text-text-secondary">Bank Convenience Fee (3%)</span>
+                  <span className="text-text-secondary">Processing Fee (3%)</span>
                   <span className="text-text-primary font-medium">RM {convenienceFee.toFixed(2)}</span>
                 </div>
                 <div className="flex items-center justify-between pt-2 border-t border-neutral-100">
@@ -997,7 +991,7 @@ export default function TourDetailPage() {
                   <span className="text-text-primary font-medium">RM {subtotalPrice.toFixed(2)}</span>
                 </div>
                 <div className="flex items-center justify-between text-sm">
-                  <span className="text-text-secondary">Bank Convenience Fee (3%)</span>
+                  <span className="text-text-secondary">Processing Fee (3%)</span>
                   <span className="text-text-primary font-medium">RM {convenienceFee.toFixed(2)}</span>
                 </div>
                 <div className="flex items-center justify-between pt-2 border-t border-neutral-100">
@@ -1055,15 +1049,8 @@ export default function TourDetailPage() {
             packageId={tour._id}
             packageType="tour"
             onReviewsCountChange={(actualCount) => {
-              const adminBase =
-                tour.adminReviewCount && tour.adminReviewCount > 0
-                  ? tour.adminReviewCount
-                  : 0;
-              setCombinedReviewCount(
-                adminBase > 0
-                  ? adminBase + actualCount
-                  : Math.max(tour.reviewCount || 0, actualCount)
-              );
+              const adminBase = tour.adminReviewCount && tour.adminReviewCount > 0 ? tour.adminReviewCount : 0;
+              setCombinedReviewCount(adminBase > 0 ? adminBase + actualCount : Math.max(tour.reviewCount || 0, actualCount));
             }}
           />
         )}
