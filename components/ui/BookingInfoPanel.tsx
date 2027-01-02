@@ -145,7 +145,7 @@ export default function BookingInfoPanel({
         </div>
         <div className="flex justify-between">
           <h4 className="text-lg font-semibold">
-            Bank Charge{" "}
+            Processing Fee{" "}
             <span className="text-desc_gray text-sm font-medium">(3%)</span>
           </h4>
           <h4 className="text-lg font-semibold">

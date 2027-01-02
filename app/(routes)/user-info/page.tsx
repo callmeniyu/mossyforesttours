@@ -539,7 +539,7 @@ export default function UserInfoPage() {
                 <span>RM {priceNum.toFixed(2)}</span>
               </div>
               <div className="flex justify-between items-center text-sm text-text-secondary">
-                <span>Bank Charge (3%)</span>
+                <span>Processing Fee (3%)</span>
                 <span>RM {bankChargeNum.toFixed(2)}</span>
               </div>
               <div className="flex justify-between items-center pt-2 border-t border-dashed border-neutral-200">
