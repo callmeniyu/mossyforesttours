@@ -186,10 +186,10 @@ export default function BookingUserInfoPage() {
     try {
       setIsLoading(true);
 
-      // Calculate total with bank charges
+      // Calculate total with 3% bank charge
       const subtotal = booking.totalPrice;
-      const bankCharge = subtotal * 0.028;
-      const totalAmount = subtotal + bankCharge;
+      const bankCharge = Math.round(subtotal * 0.03 * 100) / 100;
+      const totalAmount = Math.round((subtotal + bankCharge) * 100) / 100;
 
       // Prepare booking data for payment
       const bookingData = {

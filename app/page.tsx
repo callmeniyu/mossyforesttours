@@ -240,7 +240,7 @@ export default function Home() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {tours.map((tour) => (
-              <ModernTourCardHome key={tour._id} id={tour._id} slug={tour.slug} title={tour.title} description={tour.description} image={tour.image} duration={tour.duration} price={tour.newPrice} originalPrice={tour.oldPrice} rating={tour.rating || 4.8} reviewCount={tour.adminReviewCount ?? tour.reviewCount ?? 220} label={tour.label || undefined} category={tour.type} bookedCount={tour.bookedCount} type={tour.type} />
+              <ModernTourCardHome key={tour._id} id={tour._id} slug={tour.slug} title={tour.title} description={tour.description} image={tour.image} duration={tour.duration} price={tour.newPrice} originalPrice={tour.oldPrice} rating={tour.rating || 0} reviewCount={tour.reviewCount ?? 0} adminReviewCount={tour.adminReviewCount ?? 0} label={tour.label || undefined} category={tour.type} bookedCount={tour.bookedCount} type={tour.type} />
             ))}
           </div>
         )}

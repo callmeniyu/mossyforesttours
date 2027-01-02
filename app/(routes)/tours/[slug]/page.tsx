@@ -62,19 +62,26 @@ export default function TourDetailPage() {
           setTour(response.data);
 
           // Fetch actual reviews to get combined count
+          const adminBase =
+            response.data.adminReviewCount && response.data.adminReviewCount > 0
+              ? response.data.adminReviewCount
+              : 0;
           try {
             const reviewsRes = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/reviews/tour/${response.data._id}`);
             const reviewsData = await reviewsRes.json();
             if (reviewsData.success) {
               const actualCount = reviewsData.data?.length || 0;
-              // Use adminReviewCount if available, fall back to reviewCount
-              const adminCount = response.data.adminReviewCount ?? response.data.reviewCount ?? 0;
-              setCombinedReviewCount(adminCount + actualCount);
+              const resolved =
+                adminBase > 0
+                  ? adminBase + actualCount
+                  : Math.max(response.data.reviewCount || 0, actualCount);
+              setCombinedReviewCount(resolved);
+            } else {
+              setCombinedReviewCount(Math.max(adminBase, response.data.reviewCount || 0));
             }
           } catch (err) {
             console.warn("Failed to fetch actual reviews:", err);
-            const fallbackCount = response.data.adminReviewCount ?? response.data.reviewCount ?? 0;
-            setCombinedReviewCount(fallbackCount);
+            setCombinedReviewCount(Math.max(adminBase, response.data.reviewCount || 0));
           }
         }
       } catch (error) {
@@ -216,8 +223,9 @@ export default function TourDetailPage() {
       children: tour.type === "private" ? 0 : children,
       adultPrice: tour.type === "private" ? tour.newPrice : tour.newPrice,
       childPrice: tour.childPrice || 0,
-      totalPrice: totalPrice,
-      total: totalPrice,
+      // Store subtotal in context; user-info and server add the single 3% bank charge cleanly
+      totalPrice: subtotalPrice,
+      total: subtotalPrice,
       packageType: "tour",
       image: tour.image || "",
       transport: tour.type === "private" ? "Private" : undefined,
@@ -1041,7 +1049,25 @@ export default function TourDetailPage() {
       )}
 
       {/* Reviews & Comments Section */}
-      <div className="max-w-6xl mx-auto px-4 pb-12">{tour && <ReviewSection packageId={tour._id} packageType="tour" />}</div>
+      <div className="max-w-6xl mx-auto px-4 pb-12">
+        {tour && (
+          <ReviewSection
+            packageId={tour._id}
+            packageType="tour"
+            onReviewsCountChange={(actualCount) => {
+              const adminBase =
+                tour.adminReviewCount && tour.adminReviewCount > 0
+                  ? tour.adminReviewCount
+                  : 0;
+              setCombinedReviewCount(
+                adminBase > 0
+                  ? adminBase + actualCount
+                  : Math.max(tour.reviewCount || 0, actualCount)
+              );
+            }}
+          />
+        )}
+      </div>
     </div>
   );
 }

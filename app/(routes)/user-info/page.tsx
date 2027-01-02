@@ -31,7 +31,7 @@ export default function UserInfoPage() {
   const [countryCode, setCountryCode] = useState("");
   const [phone, setPhone] = useState("");
   const [pickupLocation, setPickupLocation] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState<"stripe" | "commercepay">("stripe");
+  const [paymentMethod, setPaymentMethod] = useState<"stripe" | "hitpay">("hitpay");
 
   const [pickupOptions, setPickupOptions] = useState<string[]>([]);
   const [tourPickupOption, setTourPickupOption] = useState<"admin" | "user">("user");
@@ -222,8 +222,10 @@ export default function UserInfoPage() {
     );
   }
 
-  const priceNum = booking.totalPrice ? booking.totalPrice : 0;
-  const finalPrice = priceNum;
+  const subtotalNum = booking.totalPrice ? Number(booking.totalPrice) : 0;
+  const bankChargeNum = Math.round(subtotalNum * 0.03 * 100) / 100;
+  const priceNum = subtotalNum;
+  const finalPrice = Math.round((subtotalNum + bankChargeNum) * 100) / 100;
 
 
   const handleNext = useCallback(() => {
@@ -291,31 +293,25 @@ export default function UserInfoPage() {
       }
     }
 
-    // Construct Booking Data
-    // We need to match what PaymentController expects
+    // Construct Booking Data (server always recomputes authoritative MYR total + 3% bank charge)
     const bookingData = {
       ...booking,
-      subtotal: priceNum, // The base price before discount
-      total: finalPrice, // Ensure final price is set as total
+      subtotal: priceNum,
+      bankCharge: bankChargeNum,
+      total: finalPrice,
       contactInfo: {
         name: fullName,
         email: email,
         phone: `${countryCode} ${phone}`,
       },
       pickupLocation: pickupLocation,
-      // Ensure date/time/package info is preserved from context
     };
 
     const encodedBookingData = encodeURIComponent(JSON.stringify(bookingData));
 
-    // Route to selected payment gateway
-    if (paymentMethod === "commercepay") {
-      router.push(`/payment-commercepay?booking=${encodedBookingData}&amount=${finalPrice}`);
-    } else {
-      // Default to Stripe
-      router.push(`/payment?bookingData=${encodedBookingData}&amount=${finalPrice}`);
-    }
-  }, [fullName, email, countryCode, phone, pickupLocation, pickupOptions, tourPickupOption, tourPickupLocations, booking, priceNum, finalPrice, paymentMethod, router, showToast]);
+    // Unified within-domain checkout page supporting both HitPay and Stripe
+    router.push(`/payment?bookingData=${encodedBookingData}&amount=${finalPrice.toFixed(2)}&gateway=${paymentMethod}`);
+  }, [fullName, email, countryCode, phone, pickupLocation, pickupOptions, tourPickupOption, tourPickupLocations, booking, priceNum, bankChargeNum, finalPrice, paymentMethod, router, showToast]);
 
   // Format Date for Display
   const displayDate = booking.date ? format(new Date(booking.date), "d MMM yyyy") : "";
@@ -474,14 +470,26 @@ export default function UserInfoPage() {
               </label>
             </div>
 
-            {/* Payment Method Selection */}
+            {/* Payment Method Selection (Stripe temporarily hidden via NEXT_PUBLIC_ENABLE_STRIPE) */}
             <div className="mt-6 pt-6 border-t border-neutral-200 space-y-3">
               <label className="block text-sm font-semibold text-gray-900">Payment Method</label>
-              <div className="grid grid-cols-2 gap-3">
-                <label className={`relative flex items-center p-3 border-2 rounded-lg cursor-pointer transition-all ${paymentMethod === "stripe" ? "border-blue-600 bg-blue-50" : "border-gray-200 bg-white hover:border-gray-300"}`}>
-                  <input type="radio" name="payment-method" value="stripe" checked={paymentMethod === "stripe"} onChange={() => setPaymentMethod("stripe")} className="mr-2 cursor-pointer" />
-                  <span className="text-sm font-medium">Stripe</span>
+              <div className={`grid grid-cols-1 ${process.env.NEXT_PUBLIC_ENABLE_STRIPE === "true" ? "sm:grid-cols-2" : ""} gap-3`}>
+                <label className={`relative flex items-start p-3.5 border-2 rounded-xl cursor-pointer transition-all ${paymentMethod === "hitpay" ? "border-emerald-600 bg-emerald-50/70" : "border-gray-200 bg-white hover:border-gray-300"}`}>
+                  <input type="radio" name="payment-method" value="hitpay" checked={paymentMethod === "hitpay"} onChange={() => setPaymentMethod("hitpay")} className="mr-2.5 mt-1 cursor-pointer accent-emerald-600" />
+                  <div>
+                    <span className="block text-sm font-semibold text-gray-900">HitPay Malaysia</span>
+                    <span className="block text-xs text-gray-500 mt-0.5">FPX, DuitNow QR, Touch &apos;n Go, GrabPay, ShopeePay &amp; Cards</span>
+                  </div>
                 </label>
+                {process.env.NEXT_PUBLIC_ENABLE_STRIPE === "true" && (
+                  <label className={`relative flex items-start p-3.5 border-2 rounded-xl cursor-pointer transition-all ${paymentMethod === "stripe" ? "border-blue-600 bg-blue-50/70" : "border-gray-200 bg-white hover:border-gray-300"}`}>
+                    <input type="radio" name="payment-method" value="stripe" checked={paymentMethod === "stripe"} onChange={() => setPaymentMethod("stripe")} className="mr-2.5 mt-1 cursor-pointer accent-blue-600" />
+                    <div>
+                      <span className="block text-sm font-semibold text-gray-900">Stripe</span>
+                      <span className="block text-xs text-gray-500 mt-0.5">International Credit / Debit Cards &amp; Apple Pay</span>
+                    </div>
+                  </label>
+                )}
               </div>
             </div>
 
@@ -525,9 +533,17 @@ export default function UserInfoPage() {
               </div>
             </div>
 
-            <div className="pt-3 border-t border-neutral-200">
-              <div className="flex justify-between items-center">
-                <span className="text-text-secondary text-sm">Total</span>
+            <div className="pt-3 border-t border-neutral-200 space-y-2">
+              <div className="flex justify-between items-center text-sm text-text-secondary">
+                <span>Subtotal</span>
+                <span>RM {priceNum.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between items-center text-sm text-text-secondary">
+                <span>Bank Charge (3%)</span>
+                <span>RM {bankChargeNum.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between items-center pt-2 border-t border-dashed border-neutral-200">
+                <span className="text-text-primary font-semibold text-sm">Total</span>
                 <div className="text-right">
                   <div className="text-xl font-bold text-primary">RM {finalPrice.toFixed(2)}</div>
                   <div className="text-xs text-text-secondary">

@@ -21,11 +21,13 @@ interface Review {
 interface ReviewSectionProps {
   packageId: string;
   packageType: "tour" | "transfer";
+  onReviewsCountChange?: (actualCount: number) => void;
 }
 
 export default function ReviewSection({
   packageId,
   packageType,
+  onReviewsCountChange,
 }: ReviewSectionProps) {
   const { user, isAuthenticated } = SessionHook();
   const { showToast } = useToast();
@@ -34,6 +36,7 @@ export default function ReviewSection({
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [adminReviewCount, setAdminReviewCount] = useState<number>(0);
+  const [serverReviewCount, setServerReviewCount] = useState<number>(0);
 
   // Form state
   const [rating, setRating] = useState(0);
@@ -73,14 +76,15 @@ export default function ReviewSection({
       const res = await fetch(endpoint);
       const data = await res.json();
 
-      // API shape: { success: true, data: package }
       const pkg = data?.data || data;
-      // Use adminReviewCount if available, fall back to reviewCount for backward compatibility
-      const count = pkg?.adminReviewCount ?? pkg?.reviewCount ?? 0;
-      setAdminReviewCount(Number(count) || 0);
+      const adminBase = Number(pkg?.adminReviewCount) || 0;
+      const totalServer = Number(pkg?.reviewCount) || 0;
+      setAdminReviewCount(adminBase);
+      setServerReviewCount(totalServer);
     } catch (err) {
       console.warn("Failed to fetch package review count:", err);
       setAdminReviewCount(0);
+      setServerReviewCount(0);
     }
   };
 
@@ -103,6 +107,9 @@ export default function ReviewSection({
           createdAt: review.createdAt,
         }));
         setReviews(transformedReviews);
+        if (onReviewsCountChange) {
+          onReviewsCountChange(transformedReviews.length);
+        }
       }
     } catch (error) {
       console.error("Error fetching reviews:", error);
@@ -460,9 +467,15 @@ export default function ReviewSection({
       {/* Reviews List */}
       <div className="space-y-6">
         <h3 className="text-xl font-bold">
-          {reviews.length + adminReviewCount > 0
-            ? `All Reviews (${reviews.length + adminReviewCount})`
-            : "No Reviews Yet"}
+          {(() => {
+            const totalDisplay =
+              adminReviewCount > 0
+                ? adminReviewCount + reviews.length
+                : Math.max(serverReviewCount, reviews.length);
+            return totalDisplay > 0
+              ? `All Reviews (${totalDisplay})`
+              : "No Reviews Yet";
+          })()}
         </h3>
 
         {isLoading ? (
