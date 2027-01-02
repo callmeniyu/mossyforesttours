@@ -124,9 +124,7 @@ function HitPayStatusContent() {
         ) : status === "FAILED" || status === "EXPIRED" || (pollingDone && ["canceled", "cancelled", "failed"].includes(urlStatusHint)) ? (
           <>
             <FiAlertTriangle className="mx-auto text-red-500 text-5xl mb-4" />
-            <h1 className="text-2xl font-bold text-gray-900 mb-2">
-              Payment {status === "EXPIRED" ? "Expired" : urlStatusHint.startsWith("cancel") ? "Cancelled" : "Failed"}
-            </h1>
+            <h1 className="text-2xl font-bold text-gray-900 mb-2">Payment {status === "EXPIRED" ? "Expired" : urlStatusHint.startsWith("cancel") ? "Cancelled" : "Failed"}</h1>
             <p className="text-gray-600 mb-3">
               No booking was created for reference <span className="font-mono font-semibold">{referenceNumber}</span>.
             </p>
@@ -135,15 +133,9 @@ function HitPayStatusContent() {
                 <strong>Reason:</strong> {statusData.lastError}
               </div>
             )}
-            <p className="text-xs text-gray-500 mb-6">
-              If money was deducted from your bank or eWallet, please keep your reference number and our team will reconcile or refund it manually.
-            </p>
+            <p className="text-xs text-gray-500 mb-6">If money was deducted from your bank or eWallet, please keep your reference number and our team will reconcile or refund it manually.</p>
             <div className="flex flex-wrap items-center justify-center gap-3">
-              <button
-                type="button"
-                onClick={() => router.back()}
-                className="px-5 py-2.5 rounded-xl bg-primary_green text-white font-semibold"
-              >
+              <button type="button" onClick={() => router.back()} className="px-5 py-2.5 rounded-xl bg-primary_green text-white font-semibold">
                 Try Again
               </button>
               <Link href="/tours" className="px-5 py-2.5 rounded-xl border border-gray-300 text-gray-700 font-semibold">
@@ -156,15 +148,10 @@ function HitPayStatusContent() {
             <FiClock className="mx-auto text-amber-500 text-5xl mb-4" />
             <h1 className="text-2xl font-bold text-gray-900 mb-2">Awaiting Webhook Confirmation</h1>
             <p className="text-gray-600 mb-4">
-              We haven&apos;t received the confirmation webhook from HitPay yet for <span className="font-mono font-semibold">{referenceNumber}</span>.
-              {urlStatusHint === "completed" && " If you are testing locally, ensure your webhook tunnel (e.g. ngrok -> /webhook/hitpay) is running or check Admin Payment Recovery."}
+              We haven&apos;t received the confirmation webhook from HitPay yet for <span className="font-mono font-semibold">{referenceNumber}</span>.{urlStatusHint === "completed" && " If you are testing locally, ensure your webhook tunnel (e.g. ngrok -> /webhook/hitpay) is running or check Admin Payment Recovery."}
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3">
-              <button
-                type="button"
-                onClick={() => setPollTrigger((n) => n + 1)}
-                className="px-5 py-2.5 rounded-xl bg-primary_green text-white font-semibold"
-              >
+              <button type="button" onClick={() => setPollTrigger((n) => n + 1)} className="px-5 py-2.5 rounded-xl bg-primary_green text-white font-semibold">
                 Check Again
               </button>
               <Link href="/tours" className="px-5 py-2.5 rounded-xl border border-gray-300 text-gray-700 font-semibold">
@@ -176,7 +163,6 @@ function HitPayStatusContent() {
           <>
             <div className="animate-spin rounded-full h-14 w-14 border-b-4 border-primary_green mx-auto mb-5" />
             <h1 className="text-2xl font-bold text-gray-900 mb-2">Confirming Your Payment</h1>
-            <p className="text-gray-600 mb-2">Waiting for secure webhook confirmation from HitPay...</p>
             <p className="text-xs text-gray-500 mb-4 font-mono">
               Ref: {referenceNumber} {attempts > 0 ? `(check ${attempts})` : ""}
             </p>

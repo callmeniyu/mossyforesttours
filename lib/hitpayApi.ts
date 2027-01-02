@@ -49,6 +49,7 @@ export interface CreateHitPayResponse {
   referenceNumber?: string;
   paymentRequestId?: string;
   checkoutUrl?: string;
+  directLinkUrl?: string | null;
   dropInScriptUrl?: string;
   checkoutHost?: string;
   selectedMethod?: string | null;

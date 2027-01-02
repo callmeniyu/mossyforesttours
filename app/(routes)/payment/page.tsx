@@ -8,24 +8,8 @@ import CheckoutForm from "@/components/ui/CheckoutForm";
 import PaymentMethodLogo from "@/components/ui/PaymentMethodLogo";
 import { useToast } from "@/context/ToastContext";
 import { paymentApi } from "@/lib/paymentApi";
-import {
-  generateIdempotencyKey,
-  hitpayApi,
-  HitPayMethod,
-} from "@/lib/hitpayApi";
-import {
-  FiShield,
-  FiArrowLeft,
-  FiCheckCircle,
-  FiCreditCard,
-  FiClock,
-  FiExternalLink,
-  FiDownload,
-  FiLock,
-  FiCalendar,
-  FiUsers,
-  FiSmartphone,
-} from "react-icons/fi";
+import { generateIdempotencyKey, hitpayApi, HitPayMethod } from "@/lib/hitpayApi";
+import { FiShield, FiArrowLeft, FiCheckCircle, FiCreditCard, FiClock, FiExternalLink, FiDownload, FiLock, FiCalendar, FiUsers, FiSmartphone } from "react-icons/fi";
 import { format } from "date-fns";
 
 declare global {
@@ -38,16 +22,14 @@ declare global {
           onClose?: () => void;
           onSuccess?: (data: any) => void;
           onError?: (err: any) => void;
-        }
+        },
       ) => void;
       toggle: (opts: { paymentRequest: string }) => void;
     };
   }
 }
 
-const stripePromise = loadStripe(
-  process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!
-);
+const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!);
 
 function loadHitPayScript(src: string): Promise<boolean> {
   return new Promise((resolve) => {
@@ -88,8 +70,7 @@ function PaymentPageContent() {
   const { showToast } = useToast();
 
   const stripeEnabled = process.env.NEXT_PUBLIC_ENABLE_STRIPE === "true";
-  const initialGateway =
-    stripeEnabled && searchParams.get("gateway") === "stripe" ? "stripe" : "hitpay";
+  const initialGateway = stripeEnabled && searchParams.get("gateway") === "stripe" ? "stripe" : "hitpay";
 
   const [gateway, setGateway] = useState<"hitpay" | "stripe">(initialGateway);
   const [loading, setLoading] = useState(true);
@@ -118,6 +99,7 @@ function PaymentPageContent() {
   const [checkoutHost, setCheckoutHost] = useState<string>("");
   const [selectedHitPayMethod, setSelectedHitPayMethod] = useState<string>("");
   const [hitpayCreating, setHitpayCreating] = useState(false);
+  const [redirectingProvider, setRedirectingProvider] = useState<string>("");
   const [hitpayRef, setHitpayRef] = useState<string>("");
   const [hitpayCheckoutUrl, setHitpayCheckoutUrl] = useState<string>("");
   const [qrData, setQrData] = useState<{
@@ -273,11 +255,7 @@ function PaymentPageContent() {
           return;
         }
 
-        if (
-          ["RECOVERY_REQUIRED", "MANUAL_REFUND_REQUIRED", "FAILED", "EXPIRED"].includes(
-            data?.status
-          )
-        ) {
+        if (["RECOVERY_REQUIRED", "MANUAL_REFUND_REQUIRED", "FAILED", "EXPIRED"].includes(data?.status)) {
           setQrPolling(false);
           router.push(`/payment/hitpay-status?ref=${encodeURIComponent(hitpayRef)}`);
           return;
@@ -304,10 +282,7 @@ function PaymentPageContent() {
       return;
     }
     const update = () => {
-      const secs = Math.max(
-        0,
-        Math.floor((new Date(qrData.qrCodeExpiry!).getTime() - Date.now()) / 1000)
-      );
+      const secs = Math.max(0, Math.floor((new Date(qrData.qrCodeExpiry!).getTime() - Date.now()) / 1000));
       setQrCountdown(secs);
     };
     update();
@@ -380,12 +355,24 @@ function PaymentPageContent() {
         return;
       }
 
+      // Redirect wallets (Touch 'n Go, GrabPay, ShopeePay): bypass HitPay's stuck Drop-in redirect screen
+      // and navigate straight to the wallet authorization URL (directLinkUrl or checkoutUrl).
+      const isRedirectWallet = ["touch_n_go", "grabpay_direct", "shopee_pay"].includes(
+        selectedHitPayMethod
+      );
+      const directTarget = res.directLinkUrl || (isRedirectWallet ? res.checkoutUrl : "");
+      if (directTarget) {
+        const label =
+          hitpayMethods.find((m) => m.code === selectedHitPayMethod)?.label ||
+          "payment partner";
+        setRedirectingProvider(label);
+        window.location.href = directTarget;
+        return;
+      }
+
       // Drop-in UI overlay inside our domain (using hit-pay.com in prod / sandbox.hit-pay.com in sandbox)
       const activeEnv = res.env || hitpayEnv;
-      const hitpayDomain = normalizeDropInDomain(
-        res.checkoutHost || checkoutHost || "",
-        activeEnv
-      );
+      const hitpayDomain = normalizeDropInDomain(res.checkoutHost || checkoutHost || "", activeEnv);
       const safeScriptUrl = `https://${hitpayDomain}/hitpay.js`;
 
       if (res.paymentRequestId) {
@@ -398,20 +385,17 @@ function PaymentPageContent() {
               onClose: () => {},
               onSuccess: () => {
                 const latestRef = activeHitPayRef.current || res.referenceNumber || "";
-                router.push(
-                  `/payment/hitpay-status?ref=${encodeURIComponent(latestRef)}`
-                );
+                router.push(`/payment/hitpay-status?ref=${encodeURIComponent(latestRef)}`);
               },
               onError: (err: any) => {
                 console.error("[HITPAY_DROPIN] error:", err);
                 showToast({
                   type: "error",
                   title: "Payment Error",
-                  message:
-                    "The popup could not load. You can use 'Open HitPay checkout directly' below.",
+                  message: "The popup could not load. You can use 'Open HitPay checkout directly' below.",
                 });
               },
-            }
+            },
           );
           window.HitPay.toggle({ paymentRequest: res.paymentRequestId });
           setQrPolling(true);
@@ -459,14 +443,10 @@ function PaymentPageContent() {
           showToast({
             type: "success",
             title: "Payment Successful!",
-            message: isCartBooking
-              ? `${response.data.totalBookings} bookings created successfully`
-              : "Your booking has been confirmed",
+            message: isCartBooking ? `${response.data.totalBookings} bookings created successfully` : "Your booking has been confirmed",
           });
           if (isCartBooking) {
-            router.push(
-              `/booking/cart-confirmation?bookings=${response.data.bookingIds.join(",")}`
-            );
+            router.push(`/booking/cart-confirmation?bookings=${response.data.bookingIds.join(",")}`);
           } else {
             router.push(`/booking/confirmation/${response.data.bookingIds[0]}`);
           }
@@ -479,8 +459,7 @@ function PaymentPageContent() {
       showToast({
         type: "error",
         title: "Booking Error",
-        message:
-          "Payment succeeded but booking confirmation is delayed. Please contact support.",
+        message: "Payment succeeded but booking confirmation is delayed. Please contact support.",
       });
     }
   };
@@ -499,10 +478,7 @@ function PaymentPageContent() {
         <div className="max-w-xl mx-auto bg-white border border-red-200 rounded-2xl shadow-sm p-8 text-center">
           <h2 className="text-xl font-bold text-red-700 mb-2">Payment Error</h2>
           <p className="text-gray-600 mb-5 text-sm">{error}</p>
-          <button
-            onClick={() => router.back()}
-            className="px-6 py-2.5 bg-primary_green text-white rounded-xl font-semibold hover:bg-primary_green/90"
-          >
+          <button onClick={() => router.back()} className="px-6 py-2.5 bg-primary_green text-white rounded-xl font-semibold hover:bg-primary_green/90">
             Go Back
           </button>
         </div>
@@ -523,34 +499,12 @@ function PaymentPageContent() {
   const displayFee = serverBreakdown?.bankCharge ?? 0;
   const displayTotal = serverBreakdown?.total ?? parseFloat(searchParams.get("amount") || "0");
 
-  const qrIsImage = Boolean(
-    qrData?.qrCode &&
-      (qrData.qrCode.startsWith("data:image") ||
-        (qrData.qrImageMime && qrData.qrImageMime.startsWith("image/")) ||
-        /\.(png|jpe?g|svg|webp)(\?|$)/i.test(qrData.qrCode))
-  );
-  const qrImageSrc = qrData?.qrCode
-    ? qrData.qrCode.startsWith("data:image")
-      ? qrData.qrCode
-      : qrData.qrImageMime?.startsWith("image/")
-        ? `data:${qrData.qrImageMime};base64,${qrData.qrCode}`
-        : qrData.qrCode
-    : "";
+  const qrIsImage = Boolean(qrData?.qrCode && (qrData.qrCode.startsWith("data:image") || (qrData.qrImageMime && qrData.qrImageMime.startsWith("image/")) || /\.(png|jpe?g|svg|webp)(\?|$)/i.test(qrData.qrCode)));
+  const qrImageSrc = qrData?.qrCode ? (qrData.qrCode.startsWith("data:image") ? qrData.qrCode : qrData.qrImageMime?.startsWith("image/") ? `data:${qrData.qrImageMime};base64,${qrData.qrCode}` : qrData.qrCode) : "";
   const qrIsMockUrl = Boolean(qrData?.qrCode && qrData.qrCode.startsWith("http"));
-  const qrDisplayUrl = qrIsImage
-    ? qrImageSrc
-    : qrData?.qrCode
-      ? `https://api.qrserver.com/v1/create-qr-code/?size=520x520&data=${encodeURIComponent(
-          qrData.qrCode
-        )}`
-      : "";
+  const qrDisplayUrl = qrIsImage ? qrImageSrc : qrData?.qrCode ? `https://api.qrserver.com/v1/create-qr-code/?size=520x520&data=${encodeURIComponent(qrData.qrCode)}` : "";
 
-  const qrLabel =
-    qrData?.paymentType === "paynow_online"
-      ? "PayNow QR"
-      : qrData?.paymentType === "upi_qr"
-        ? "UPI QR"
-        : "DuitNow QR";
+  const qrLabel = qrData?.paymentType === "paynow_online" ? "PayNow QR" : qrData?.paymentType === "upi_qr" ? "UPI QR" : "DuitNow QR";
 
   const handleDownloadQr = async () => {
     if (!qrDisplayUrl) return;
@@ -571,12 +525,7 @@ function PaymentPageContent() {
     }
   };
 
-  const formattedCountdown =
-    qrCountdown !== null
-      ? `${String(Math.floor(qrCountdown / 60)).padStart(2, "0")}:${String(
-          qrCountdown % 60
-        ).padStart(2, "0")}`
-      : null;
+  const formattedCountdown = qrCountdown !== null ? `${String(Math.floor(qrCountdown / 60)).padStart(2, "0")}:${String(qrCountdown % 60).padStart(2, "0")}` : null;
 
   const formattedDate = (() => {
     try {
@@ -595,8 +544,20 @@ function PaymentPageContent() {
           <div className="bg-white rounded-2xl p-8 max-w-md w-full shadow-2xl text-center">
             <div className="animate-spin rounded-full h-14 w-14 border-b-4 border-emerald-600 mx-auto mb-4" />
             <h3 className="text-xl font-bold text-gray-900 mb-2">Payment Successful!</h3>
+            <p className="text-sm text-gray-600">Confirming your booking and sending your confirmation email...</p>
+          </div>
+        </div>
+      )}
+
+      {redirectingProvider && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl p-8 max-w-md w-full shadow-2xl text-center">
+            <div className="animate-spin rounded-full h-14 w-14 border-b-4 border-emerald-600 mx-auto mb-4" />
+            <h3 className="text-xl font-bold text-gray-900 mb-2">
+              Redirecting to {redirectingProvider}...
+            </h3>
             <p className="text-sm text-gray-600">
-              Confirming your booking and sending your confirmation email...
+              Please wait while we open {redirectingProvider} to authorize your payment.
             </p>
           </div>
         </div>
@@ -605,10 +566,7 @@ function PaymentPageContent() {
       <div className="max-w-5xl mx-auto">
         {/* Top Back Link & Security Header */}
         <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-          <button
-            onClick={() => router.back()}
-            className="inline-flex items-center gap-2 text-sm font-medium text-gray-600 hover:text-gray-900 transition-colors"
-          >
+          <button onClick={() => router.back()} className="inline-flex items-center gap-2 text-sm font-medium text-gray-600 hover:text-gray-900 transition-colors">
             <FiArrowLeft /> Back to Guest Details
           </button>
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white text-xs font-semibold text-emerald-700 border border-emerald-200 shadow-sm">
@@ -622,18 +580,10 @@ function PaymentPageContent() {
             <div className="bg-white border border-neutral-200/80 shadow-sm rounded-3xl p-6 sm:p-7">
               <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
                 <div>
-                  <h1 className="text-2xl font-bold text-gray-900 tracking-tight">
-                    Choose Payment Method
-                  </h1>
-                  <p className="text-sm text-gray-500 mt-0.5">
-                    Pay securely with instant booking confirmation
-                  </p>
+                  <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Choose Payment Method</h1>
+                  <p className="text-sm text-gray-500 mt-0.5">Pay securely with instant booking confirmation</p>
                 </div>
-                {gateway === "hitpay" && hitpayEnv === "sandbox" && (
-                  <span className="text-[11px] font-bold px-3 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
-                    Sandbox ({hitpayCurrency})
-                  </span>
-                )}
+                {gateway === "hitpay" && hitpayEnv === "sandbox" && <span className="text-[11px] font-bold px-3 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-300">Sandbox ({hitpayCurrency})</span>}
               </div>
 
               {/* Gateway Tabs (Stripe temporarily hidden unless NEXT_PUBLIC_ENABLE_STRIPE=true) */}
@@ -645,43 +595,23 @@ function PaymentPageContent() {
                       setGateway("hitpay");
                       setQrData(null);
                     }}
-                    className={`p-3 rounded-xl text-left transition-all ${
-                      gateway === "hitpay"
-                        ? "bg-white shadow-sm ring-1 ring-emerald-500/30"
-                        : "hover:bg-white/60"
-                    }`}
+                    className={`p-3 rounded-xl text-left transition-all ${gateway === "hitpay" ? "bg-white shadow-sm ring-1 ring-emerald-500/30" : "hover:bg-white/60"}`}
                   >
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-sm text-gray-900">HitPay Malaysia</span>
-                      {gateway === "hitpay" && (
-                        <FiCheckCircle className="text-emerald-600 flex-shrink-0" size={16} />
-                      )}
+                      {gateway === "hitpay" && <FiCheckCircle className="text-emerald-600 flex-shrink-0" size={16} />}
                     </div>
-                    <p className="text-[11px] text-gray-500 mt-0.5">
-                      FPX, DuitNow QR &amp; eWallets
-                    </p>
+                    <p className="text-[11px] text-gray-500 mt-0.5">FPX, DuitNow QR &amp; eWallets</p>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => setGateway("stripe")}
-                    className={`p-3 rounded-xl text-left transition-all ${
-                      gateway === "stripe"
-                        ? "bg-white shadow-sm ring-1 ring-blue-500/30"
-                        : "hover:bg-white/60"
-                    }`}
-                  >
+                  <button type="button" onClick={() => setGateway("stripe")} className={`p-3 rounded-xl text-left transition-all ${gateway === "stripe" ? "bg-white shadow-sm ring-1 ring-blue-500/30" : "hover:bg-white/60"}`}>
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-sm text-gray-900 flex items-center gap-1.5">
                         <FiCreditCard size={14} /> Stripe
                       </span>
-                      {gateway === "stripe" && (
-                        <FiCheckCircle className="text-blue-600 flex-shrink-0" size={16} />
-                      )}
+                      {gateway === "stripe" && <FiCheckCircle className="text-blue-600 flex-shrink-0" size={16} />}
                     </div>
-                    <p className="text-[11px] text-gray-500 mt-0.5">
-                      International Cards &amp; Apple Pay
-                    </p>
+                    <p className="text-[11px] text-gray-500 mt-0.5">International Cards &amp; Apple Pay</p>
                   </button>
                 </div>
               )}
@@ -689,34 +619,17 @@ function PaymentPageContent() {
               {/* HITPAY PANEL */}
               {gateway === "hitpay" && (
                 <div className="space-y-5">
-                  {!hitpayEnabled && (
-                    <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-xl p-4 text-sm">
-                      HitPay is not configured on the server yet. Please use Stripe.
-                    </div>
-                  )}
+                  {!hitpayEnabled && <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-xl p-4 text-sm">HitPay is not configured on the server yet. Please use Stripe.</div>}
 
                   {qrData?.qrCode ? (
                     <div className="border-2 border-emerald-200 bg-gradient-to-b from-white to-emerald-50/40 rounded-2xl overflow-hidden">
                       {/* Brand Header Strip */}
-                      <div
-                        className={`px-5 py-3 flex items-center justify-between text-white ${
-                          qrData.paymentType === "paynow_online"
-                            ? "bg-[#7A2083]"
-                            : qrData.paymentType === "upi_qr"
-                              ? "bg-slate-800"
-                              : "bg-[#ED2E67]"
-                        }`}
-                      >
+                      <div className={`px-5 py-3 flex items-center justify-between text-white ${qrData.paymentType === "paynow_online" ? "bg-[#7A2083]" : qrData.paymentType === "upi_qr" ? "bg-slate-800" : "bg-[#ED2E67]"}`}>
                         <div className="flex items-center gap-2.5">
-                          <PaymentMethodLogo
-                            code={qrData.paymentType || "duitnow"}
-                            className="w-10 h-7 bg-white/15 border-white/30"
-                          />
+                          <PaymentMethodLogo code={qrData.paymentType || "duitnow"} className="w-10 h-7 bg-white/15 border-white/30" />
                           <div>
                             <p className="font-bold text-sm leading-tight">{qrLabel}</p>
-                            <p className="text-[11px] text-white/85">
-                              RM {displayTotal.toFixed(2)}
-                            </p>
+                            <p className="text-[11px] text-white/85">RM {displayTotal.toFixed(2)}</p>
                           </div>
                         </div>
                         {formattedCountdown && (
@@ -731,28 +644,11 @@ function PaymentPageContent() {
                         <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 font-medium">
                           <FiSmartphone className="flex-shrink-0 text-amber-600" />
                           <span>
-                            Scan inside your <strong>Banking App or eWallet</strong> (MAE, CIMB,
-                            TNG, GrabPay) — <strong>not</strong> your phone camera.
+                            Scan inside your <strong>Banking App or eWallet</strong> (MAE, CIMB, TNG, GrabPay) — <strong>not</strong> your phone camera.
                           </span>
                         </div>
 
-                        <div className="inline-block bg-white p-3.5 rounded-2xl border-2 border-neutral-200 shadow-md">
-                          {qrIsImage ? (
-                            <img
-                              src={qrImageSrc}
-                              alt={`${qrLabel} Code`}
-                              className="mx-auto w-56 h-56 object-contain"
-                            />
-                          ) : (
-                            <img
-                              src={`https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(
-                                qrData.qrCode
-                              )}`}
-                              alt={`${qrLabel} Code`}
-                              className="mx-auto w-56 h-56"
-                            />
-                          )}
-                        </div>
+                        <div className="inline-block bg-white p-3.5 rounded-2xl border-2 border-neutral-200 shadow-md">{qrIsImage ? <img src={qrImageSrc} alt={`${qrLabel} Code`} className="mx-auto w-56 h-56 object-contain" /> : <img src={`https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(qrData.qrCode)}`} alt={`${qrLabel} Code`} className="mx-auto w-56 h-56" />}</div>
 
                         <div className="text-xs text-gray-500 font-mono">
                           Ref: <span className="font-semibold text-gray-800">{hitpayRef}</span>
@@ -760,12 +656,7 @@ function PaymentPageContent() {
 
                         {qrIsMockUrl && qrData.qrCode && (
                           <div>
-                            <a
-                              href={qrData.qrCode}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-sm"
-                            >
+                            <a href={qrData.qrCode} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-sm">
                               Simulate Sandbox Payment <FiExternalLink />
                             </a>
                           </div>
@@ -773,28 +664,14 @@ function PaymentPageContent() {
 
                         <p className="text-xs text-emerald-700 font-medium flex items-center justify-center gap-2">
                           <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                          {qrPolling
-                            ? "Listening for instant bank confirmation..."
-                            : "Checking payment status..."}
+                          {qrPolling ? "Listening for instant bank confirmation..." : "Checking payment status..."}
                         </p>
 
                         <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
-                          <button
-                            type="button"
-                            onClick={handleDownloadQr}
-                            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-emerald-600 text-emerald-700 bg-white hover:bg-emerald-50 text-sm font-semibold transition-colors"
-                          >
+                          <button type="button" onClick={handleDownloadQr} className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-emerald-600 text-emerald-700 bg-white hover:bg-emerald-50 text-sm font-semibold transition-colors">
                             <FiDownload /> Download QR
                           </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              router.push(
-                                `/payment/hitpay-status?ref=${encodeURIComponent(hitpayRef)}`
-                              )
-                            }
-                            className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition-colors"
-                          >
+                          <button type="button" onClick={() => router.push(`/payment/hitpay-status?ref=${encodeURIComponent(hitpayRef)}`)} className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition-colors">
                             Check Payment Status
                           </button>
                         </div>
@@ -817,60 +694,24 @@ function PaymentPageContent() {
                         {hitpayMethods.map((m) => {
                           const active = selectedHitPayMethod === m.code;
                           return (
-                            <button
-                              key={m.code}
-                              type="button"
-                              onClick={() => setSelectedHitPayMethod(m.code)}
-                              className={`w-full p-3.5 rounded-2xl border-2 text-left transition-all flex items-center gap-3.5 ${
-                                active
-                                  ? "border-emerald-600 bg-emerald-50/60 shadow-sm"
-                                  : "border-neutral-200 hover:border-neutral-300 bg-white"
-                              }`}
-                            >
+                            <button key={m.code} type="button" onClick={() => setSelectedHitPayMethod(m.code)} className={`w-full p-3.5 rounded-2xl border-2 text-left transition-all flex items-center gap-3.5 ${active ? "border-emerald-600 bg-emerald-50/60 shadow-sm" : "border-neutral-200 hover:border-neutral-300 bg-white"}`}>
                               <PaymentMethodLogo code={m.code} className="w-12 h-9" />
                               <div className="flex-1 min-w-0">
                                 <div className="flex items-center gap-2 flex-wrap">
-                                  <span className="font-bold text-sm text-gray-900">
-                                    {m.label}
-                                  </span>
-                                  {m.supportsEmbeddedQr && (
-                                    <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
-                                      Instant QR
-                                    </span>
-                                  )}
+                                  <span className="font-bold text-sm text-gray-900">{m.label}</span>
+                                  {m.supportsEmbeddedQr && <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Instant QR</span>}
                                 </div>
-                                <p className="text-xs text-gray-500 mt-0.5 truncate">
-                                  {m.description}
-                                </p>
+                                <p className="text-xs text-gray-500 mt-0.5 truncate">{m.description}</p>
                               </div>
-                              <div
-                                className={`w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-colors ${
-                                  active
-                                    ? "border-emerald-600 bg-emerald-600"
-                                    : "border-neutral-300"
-                                }`}
-                              >
-                                {active && (
-                                  <span className="w-2 h-2 rounded-full bg-white" />
-                                )}
-                              </div>
+                              <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-colors ${active ? "border-emerald-600 bg-emerald-600" : "border-neutral-300"}`}>{active && <span className="w-2 h-2 rounded-full bg-white" />}</div>
                             </button>
                           );
                         })}
                       </div>
 
-                      <button
-                        type="button"
-                        disabled={hitpayCreating || !hitpayEnabled || !selectedHitPayMethod}
-                        onClick={handleHitPayCheckout}
-                        className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-bold text-base shadow-sm transition-all flex items-center justify-center gap-2"
-                      >
+                      <button type="button" disabled={hitpayCreating || !hitpayEnabled || !selectedHitPayMethod} onClick={handleHitPayCheckout} className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-bold text-base shadow-sm transition-all flex items-center justify-center gap-2">
                         <FiLock size={15} />
-                        {hitpayCreating
-                          ? "Preparing HitPay..."
-                          : `Pay RM ${displayTotal.toFixed(2)}${
-                              selectedMethodObj ? ` via ${selectedMethodObj.shortLabel}` : ""
-                            }`}
+                        {hitpayCreating ? "Preparing HitPay..." : `Pay RM ${displayTotal.toFixed(2)}${selectedMethodObj ? ` via ${selectedMethodObj.shortLabel}` : ""}`}
                       </button>
 
                       {hitpayRef && (
@@ -878,22 +719,11 @@ function PaymentPageContent() {
                           <span>
                             Ref: <span className="font-mono font-semibold">{hitpayRef}</span>
                           </span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              router.push(
-                                `/payment/hitpay-status?ref=${encodeURIComponent(hitpayRef)}`
-                              )
-                            }
-                            className="underline text-emerald-700 font-semibold"
-                          >
+                          <button type="button" onClick={() => router.push(`/payment/hitpay-status?ref=${encodeURIComponent(hitpayRef)}`)} className="underline text-emerald-700 font-semibold">
                             Check payment status
                           </button>
                           {hitpayCheckoutUrl && (
-                            <a
-                              href={hitpayCheckoutUrl}
-                              className="underline text-blue-700 font-semibold inline-flex items-center gap-1"
-                            >
+                            <a href={hitpayCheckoutUrl} className="underline text-blue-700 font-semibold inline-flex items-center gap-1">
                               Open HitPay checkout directly <FiExternalLink />
                             </a>
                           )}
@@ -923,12 +753,7 @@ function PaymentPageContent() {
                         },
                       }}
                     >
-                      <CheckoutForm
-                        onSuccess={handlePaymentSuccess}
-                        onError={handlePaymentError}
-                        isCartBooking={isCartBooking}
-                        confirmingBooking={confirmingBooking}
-                      />
+                      <CheckoutForm onSuccess={handlePaymentSuccess} onError={handlePaymentError} isCartBooking={isCartBooking} confirmingBooking={confirmingBooking} />
                     </Elements>
                   )}
                 </div>
@@ -941,29 +766,17 @@ function PaymentPageContent() {
             <div className="bg-white border border-neutral-200/80 shadow-sm rounded-3xl overflow-hidden">
               {!isCartBooking && bookingData?.image && (
                 <div className="relative h-40 w-full bg-neutral-200">
-                  <img
-                    src={bookingData.image}
-                    alt={bookingData.title || "Tour"}
-                    className="w-full h-full object-cover"
-                  />
+                  <img src={bookingData.image} alt={bookingData.title || "Tour"} className="w-full h-full object-cover" />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/15 to-transparent" />
                   <div className="absolute bottom-3 left-4 right-4 text-white">
-                    <p className="text-[10px] uppercase tracking-widest text-white/80 font-semibold">
-                      {bookingData.packageType || "Tour"} Summary
-                    </p>
-                    <h3 className="font-bold text-base leading-snug line-clamp-2">
-                      {bookingData.title}
-                    </h3>
+                    <p className="text-[10px] uppercase tracking-widest text-white/80 font-semibold">{bookingData.packageType || "Tour"} Summary</p>
+                    <h3 className="font-bold text-base leading-snug line-clamp-2">{bookingData.title}</h3>
                   </div>
                 </div>
               )}
 
               <div className="p-6 space-y-4">
-                {!bookingData?.image && (
-                  <h3 className="font-bold text-lg text-gray-900">
-                    {isCartBooking ? "Cart Summary" : bookingData?.title || "Booking Summary"}
-                  </h3>
-                )}
+                {!bookingData?.image && <h3 className="font-bold text-lg text-gray-900">{isCartBooking ? "Cart Summary" : bookingData?.title || "Booking Summary"}</h3>}
 
                 {!isCartBooking && (
                   <div className="space-y-2.5 text-sm text-gray-600 pb-4 border-b border-neutral-100">
@@ -981,19 +794,7 @@ function PaymentPageContent() {
                       <span className="inline-flex items-center gap-1.5 text-gray-500">
                         <FiUsers size={14} /> Guests
                       </span>
-                      <span className="font-semibold text-gray-900">
-                        {bookingData.isVehicleBooking
-                          ? "Private Vehicle"
-                          : `${bookingData.adults || 0} Adult${
-                              (bookingData.adults || 0) === 1 ? "" : "s"
-                            }${
-                              bookingData.children
-                                ? `, ${bookingData.children} Child${
-                                    bookingData.children === 1 ? "" : "ren"
-                                  }`
-                                : ""
-                            }`}
-                      </span>
+                      <span className="font-semibold text-gray-900">{bookingData.isVehicleBooking ? "Private Vehicle" : `${bookingData.adults || 0} Adult${(bookingData.adults || 0) === 1 ? "" : "s"}${bookingData.children ? `, ${bookingData.children} Child${bookingData.children === 1 ? "" : "ren"}` : ""}`}</span>
                     </div>
                   </div>
                 )}
@@ -1001,30 +802,21 @@ function PaymentPageContent() {
                 <div className="space-y-2 text-sm">
                   <div className="flex justify-between text-gray-600">
                     <span>Subtotal</span>
-                    <span className="font-medium text-gray-900">
-                      RM {displaySubtotal.toFixed(2)}
-                    </span>
+                    <span className="font-medium text-gray-900">RM {displaySubtotal.toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between text-gray-600">
                     <span>Bank Processing Fee (3%)</span>
-                    <span className="font-medium text-gray-900">
-                      RM {displayFee.toFixed(2)}
-                    </span>
+                    <span className="font-medium text-gray-900">RM {displayFee.toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between items-baseline pt-3 border-t border-dashed border-neutral-200">
                     <span className="font-bold text-gray-900">Total Payable</span>
-                    <span className="text-2xl font-extrabold text-emerald-700">
-                      RM {displayTotal.toFixed(2)}
-                    </span>
+                    <span className="text-2xl font-extrabold text-emerald-700">RM {displayTotal.toFixed(2)}</span>
                   </div>
                 </div>
 
                 <div className="rounded-2xl bg-emerald-50/70 border border-emerald-100 p-3.5 text-xs text-emerald-900 flex items-start gap-2.5">
                   <FiShield className="text-emerald-600 mt-0.5 flex-shrink-0" size={16} />
-                  <span>
-                    Your booking is confirmed automatically via encrypted payment webhook and your
-                    e-ticket is emailed immediately after payment succeeds.
-                  </span>
+                  <span>Your booking is confirmed automatically once payment is succesfull and e-ticket is emailed immediately after payment succeeds.</span>
                 </div>
               </div>
             </div>
