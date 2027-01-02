@@ -1,11 +1,9 @@
 "use client"
 import { useState } from "react"
 import GoogleBtn from "./GoogleBtn"
-import GreenBtn from "./GreenBtn"
 import { signIn } from "next-auth/react"
 import { useToast } from "@/context/ToastContext"
 import { useRouter } from "next/navigation"
-import useSession from "@/hooks/SessionHook"
 
 type Props = {
     isLogin: boolean
@@ -18,29 +16,32 @@ export default function AuthForm({ isLogin }: Props) {
     const [email, setEmail] = useState("")
     const [password, setPassword] = useState("")
     const [isLoading, setIsLoading] = useState(false)
+    const [formError, setFormError] = useState<string | null>(null)
 
-    const { user } = useSession();
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
         setIsLoading(true)
+        setFormError(null)
 
         try {
+            const cleanEmail = email.trim().toLowerCase()
+
             if (!isLogin) {
                 // Sign up logic
                 const res = await fetch("/api/auth/signup", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ username, email, password }),
+                    body: JSON.stringify({ username: username.trim(), email: cleanEmail, password }),
                 })
 
                 if (!res.ok) {
-                    const errorData = await res.json()
+                    const errorData = await res.json().catch(() => ({}))
                     throw new Error(errorData.error || "Error signing up")
                 }
 
                 // After successful signup, log the user in
                 const result = await signIn("credentials", {
-                    email,
+                    email: cleanEmail,
                     password,
                     redirect: false,
                 })
@@ -52,13 +53,13 @@ export default function AuthForm({ isLogin }: Props) {
                 showToast({
                     type: "success",
                     title: "Success",
-                    message: `Account created, logged in as ${user?.name || "guest"}!`,
+                    message: `Account created, logged in as ${username.trim() || "user"}!`,
                 })
                 router.push("/")
             } else {
                 // Login logic
                 const result = await signIn("credentials", {
-                    email,
+                    email: cleanEmail,
                     password,
                     redirect: false,
                 })
@@ -75,10 +76,12 @@ export default function AuthForm({ isLogin }: Props) {
                 router.push("/")
             }
         } catch (error: any) {
+            const message = error?.message || "An error occurred. Please try again."
+            setFormError(message)
             showToast({
                 type: "error",
-                title: "Error",
-                message: error.message || "An error occurred. Please try again.",
+                title: "Authentication Failed",
+                message,
             })
         } finally {
             setIsLoading(false)
@@ -87,6 +90,12 @@ export default function AuthForm({ isLogin }: Props) {
 
     return (
         <form onSubmit={handleSubmit} className="space-y-4">
+            {formError && (
+                <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                    {formError}
+                </div>
+            )}
+
             {!isLogin && (
                 <input
                     type="text"

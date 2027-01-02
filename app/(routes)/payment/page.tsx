@@ -232,9 +232,9 @@ function PaymentPageContent() {
     };
   }, [gateway, paymentIntentCreated, bookingData, loading, isCartBooking, searchParams, showToast]);
 
-  // 4. Poll HitPay status while QR / Drop-in is active
+  // 4. Poll HitPay status while QR / Drop-in / wallet redirect is active
   useEffect(() => {
-    if (!qrPolling || !hitpayRef) return;
+    if ((!qrPolling && !redirectingProvider) || !hitpayRef) return;
     let cancelled = false;
     let timer: NodeJS.Timeout | undefined;
 
@@ -246,6 +246,7 @@ function PaymentPageContent() {
 
         if (data?.status === "COMPLETED" && data?.booking?.id) {
           setQrPolling(false);
+          setRedirectingProvider(null);
           showToast({
             type: "success",
             title: "Payment Confirmed!",
@@ -257,6 +258,7 @@ function PaymentPageContent() {
 
         if (["RECOVERY_REQUIRED", "MANUAL_REFUND_REQUIRED", "FAILED", "EXPIRED"].includes(data?.status)) {
           setQrPolling(false);
+          setRedirectingProvider(null);
           router.push(`/payment/hitpay-status?ref=${encodeURIComponent(hitpayRef)}`);
           return;
         }
@@ -264,16 +266,29 @@ function PaymentPageContent() {
         // Keep polling gently
       }
       if (!cancelled) {
-        timer = setTimeout(tick, 3000);
+        timer = setTimeout(tick, 2500);
       }
     };
 
+    const handleReturnToTab = () => {
+      if (document.visibilityState === "hidden") return;
+      if (timer) clearTimeout(timer);
+      void tick();
+    };
+
     tick();
+    window.addEventListener("focus", handleReturnToTab);
+    window.addEventListener("pageshow", handleReturnToTab);
+    document.addEventListener("visibilitychange", handleReturnToTab);
+
     return () => {
       cancelled = true;
       if (timer) clearTimeout(timer);
+      window.removeEventListener("focus", handleReturnToTab);
+      window.removeEventListener("pageshow", handleReturnToTab);
+      document.removeEventListener("visibilitychange", handleReturnToTab);
     };
-  }, [qrPolling, hitpayRef, router, showToast]);
+  }, [qrPolling, redirectingProvider, hitpayRef, router, showToast]);
 
   // QR expiry countdown timer
   useEffect(() => {
@@ -365,6 +380,7 @@ function PaymentPageContent() {
         const label =
           hitpayMethods.find((m) => m.code === selectedHitPayMethod)?.label ||
           "payment partner";
+        setQrPolling(true);
         setRedirectingProvider(label);
         window.location.href = directTarget;
         return;
@@ -554,11 +570,32 @@ function PaymentPageContent() {
           <div className="bg-white rounded-2xl p-8 max-w-md w-full shadow-2xl text-center">
             <div className="animate-spin rounded-full h-14 w-14 border-b-4 border-emerald-600 mx-auto mb-4" />
             <h3 className="text-xl font-bold text-gray-900 mb-2">
-              Redirecting to {redirectingProvider}...
+              Authorizing with {redirectingProvider}...
             </h3>
-            <p className="text-sm text-gray-600">
-              Please wait while we open {redirectingProvider} to authorize your payment.
+            <p className="text-sm text-gray-600 mb-5">
+              Complete your payment in {redirectingProvider}. This page will automatically redirect once webhook confirmation arrives.
             </p>
+            <div className="flex flex-col gap-2.5">
+              {hitpayRef && (
+                <button
+                  type="button"
+                  onClick={() => router.push(`/payment/hitpay-status?ref=${encodeURIComponent(hitpayRef)}`)}
+                  className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 transition-colors"
+                >
+                  Check Payment Status Now
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setRedirectingProvider(null);
+                  setQrPolling(false);
+                }}
+                className="w-full py-2 px-4 rounded-xl border border-gray-200 text-gray-600 text-xs font-medium hover:bg-gray-50 transition-colors"
+              >
+                Choose Another Method
+              </button>
+            </div>
           </div>
         </div>
       )}

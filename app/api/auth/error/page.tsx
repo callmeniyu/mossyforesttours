@@ -1,42 +1,54 @@
 "use client";
 
-import { useEffect } from "react";
+import { Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 
-export default function AuthErrorPage() {
+function ApiAuthErrorContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const error = searchParams.get("error");
 
   const getErrorMessage = () => {
-    console.log("Authentication Error:", error);
-
     switch (error) {
       case "email-already-in-use":
-        return "This email is already registered with email/password. Please login with your password instead.";
+      case "OAuthAccountNotLinked":
+        return "This email is already registered with Email & Password. Please log in with your password instead.";
       case "access_denied":
         return "You denied access to your Google account.";
       case "server_error":
-        return "We had a problem creating your account. Please try again later or contact support.";
-      case "OAuthAccountNotLinked":
-        return "This email is already registered with a different provider.";
+      case "callback_error":
+        return "We had a problem signing into your account. Please try again later.";
       default:
-        return "An unknown error occurred during authentication.";
+        return "An error occurred during authentication. Please try again.";
     }
   };
 
   return (
-    <div className="max-w-md mx-auto mt-10 p-6 bg-white rounded-lg shadow-md">
-      <h1 className="text-2xl font-bold text-center mb-6 text-red-600">
+    <div className="max-w-md mx-auto mt-16 p-6 bg-white rounded-xl shadow-md font-poppins">
+      <h1 className="text-2xl font-bold text-center mb-4 text-red-600">
         Authentication Error
       </h1>
-      <p className="mb-4">error:{getErrorMessage()}</p>
+      <p className="mb-6 text-sm text-gray-700 text-center">{getErrorMessage()}</p>
       <button
         onClick={() => router.push("/auth")}
-        className="w-full bg-blue-500 text-white py-2 rounded hover:bg-blue-600 transition"
+        className="w-full bg-primary_green text-white py-2.5 rounded-lg hover:opacity-95 transition"
       >
         Back to Login
       </button>
     </div>
+  );
+}
+
+export default function AuthErrorPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="max-w-md mx-auto mt-16 p-6 text-center text-sm text-gray-500">
+          Loading...
+        </div>
+      }
+    >
+      <ApiAuthErrorContent />
+    </Suspense>
   );
 }

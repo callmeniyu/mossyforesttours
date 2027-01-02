@@ -110,6 +110,19 @@ function HitPayStatusContent() {
               View Booking Confirmation <FiArrowRight />
             </Link>
           </>
+        ) : status === "REFUNDED" || status === "PARTIALLY_REFUNDED" ? (
+          <>
+            <FiCheckCircle className="mx-auto text-slate-600 text-5xl mb-4" />
+            <h1 className="text-2xl font-bold text-gray-900 mb-2">
+              {status === "REFUNDED" ? "Payment Refunded" : "Payment Partially Refunded"}
+            </h1>
+            <p className="text-gray-600 mb-4">
+              Your HitPay payment (Ref: <span className="font-mono font-semibold">{referenceNumber}</span>) has been refunded. Please contact our support team if you need any assistance rebooking.
+            </p>
+            <Link href="/tours" className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-primary_green text-white font-semibold">
+              Browse Tours
+            </Link>
+          </>
         ) : status === "RECOVERY_REQUIRED" || status === "MANUAL_REFUND_REQUIRED" ? (
           <>
             <FiAlertTriangle className="mx-auto text-amber-500 text-5xl mb-4" />

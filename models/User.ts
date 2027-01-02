@@ -13,8 +13,8 @@ export interface IUser extends Document {
         phone?: string
         pickupAddresses?: string[]
     }
-    bookings: string
-    provider?: "credentials" | "google"
+    bookings?: any
+    provider?: "credentials" | "google" | "guest"
     googleId?: string
     createdAt: Date
     updatedAt: Date
@@ -36,8 +36,8 @@ const userSchema = new mongoose.Schema<IUser>(
             },
             default: {},
         },
-        bookings: { type: String, default: "" },
-        provider: { type: String, required: true, enum: ["credentials", "google"] },
+        bookings: { type: mongoose.Schema.Types.Mixed, default: [] },
+        provider: { type: String, required: true, enum: ["credentials", "google", "guest"], default: "credentials" },
         googleId: { type: String },
     },
     { timestamps: true }
