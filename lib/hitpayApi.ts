@@ -110,9 +110,9 @@ export const hitpayApi = {
     return data;
   },
 
-  async getStatus(referenceNumber: string): Promise<any> {
+  async getStatus(referenceNumber: string, sync = false): Promise<any> {
     const res = await fetch(
-      `${API_BASE_URL}/api/payment/hitpay/status/${encodeURIComponent(referenceNumber)}`,
+      `${API_BASE_URL}/api/payment/hitpay/status/${encodeURIComponent(referenceNumber)}${sync ? "?sync=true" : ""}`,
       { cache: "no-store" }
     );
     const data = await res.json();

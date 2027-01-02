@@ -28,10 +28,14 @@ function HitPayStatusContent() {
     let cancelled = false;
     let timer: NodeJS.Timeout | undefined;
 
+    const MAX_POLL_ATTEMPTS = 16; // ~40 seconds finite wait window
+    const isCancelHint = ["canceled", "cancelled", "failed"].includes(urlStatusHint);
+
     const poll = async (count: number) => {
       try {
-        // Webhook is the sole source of truth — this endpoint is strictly read-only.
-        const res = await hitpayApi.getStatus(referenceNumber);
+        // Webhook is the sole source of truth — sync=true lets backend verify failure/cancellation with HitPay API without creating bookings.
+        const shouldSync = isCancelHint || count === 0 || count % 3 === 0 || count >= MAX_POLL_ATTEMPTS - 1;
+        const res = await hitpayApi.getStatus(referenceNumber, shouldSync);
         if (cancelled) return;
         const data = res?.data;
         setStatusData(data);
@@ -47,25 +51,25 @@ function HitPayStatusContent() {
           return;
         }
 
-        if (["FAILED", "EXPIRED", "RECOVERY_REQUIRED", "MANUAL_REFUND_REQUIRED", "REFUNDED"].includes(data?.status)) {
+        if (["FAILED", "EXPIRED", "RECOVERY_REQUIRED", "MANUAL_REFUND_REQUIRED", "REFUNDED", "PARTIALLY_REFUNDED"].includes(data?.status)) {
           setPollingDone(true);
           return;
         }
 
-        // If HitPay redirected with explicit cancellation, stop polling after 2 checks
-        if (["canceled", "cancelled", "failed"].includes(urlStatusHint) && count >= 1) {
+        // If HitPay redirected with explicit cancellation, stop polling after 2 checks (~2.5s)
+        if (isCancelHint && count >= 1) {
           setPollingDone(true);
           return;
         }
 
-        if (count < 29) {
+        if (count < MAX_POLL_ATTEMPTS - 1) {
           timer = setTimeout(() => poll(count + 1), 2500);
         } else {
           setPollingDone(true);
         }
       } catch (err: any) {
         if (cancelled) return;
-        if (count < 5) {
+        if (count < 4) {
           timer = setTimeout(() => poll(count + 1), 2500);
         } else {
           setPollingDone(true);
@@ -159,17 +163,19 @@ function HitPayStatusContent() {
         ) : pollingDone ? (
           <>
             <FiClock className="mx-auto text-amber-500 text-5xl mb-4" />
-            <h1 className="text-2xl font-bold text-gray-900 mb-2">Awaiting Webhook Confirmation</h1>
-            <p className="text-gray-600 mb-4">
-              We haven&apos;t received the confirmation webhook from HitPay yet for <span className="font-mono font-semibold">{referenceNumber}</span>.{urlStatusHint === "completed" && " If you are testing locally, ensure your webhook tunnel (e.g. ngrok -> /webhook/hitpay) is running or check Admin Payment Recovery."}
+            <h1 className="text-2xl font-bold text-gray-900 mb-2">No Payment Confirmation Received</h1>
+            <p className="text-gray-600 mb-4 text-sm leading-relaxed">
+              We checked for confirmation on reference{" "}
+              <span className="font-mono font-semibold">{referenceNumber}</span> and did not receive a completed payment response from HitPay. If you cancelled or backed out, no booking was created.
+              {urlStatusHint === "completed" && " If funds were deducted from your account, please wait a minute and tap Check Again or contact our team with your reference number."}
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3">
               <button type="button" onClick={() => setPollTrigger((n) => n + 1)} className="px-5 py-2.5 rounded-xl bg-primary_green text-white font-semibold">
                 Check Again
               </button>
-              <Link href="/tours" className="px-5 py-2.5 rounded-xl border border-gray-300 text-gray-700 font-semibold">
-                Back to Tours
-              </Link>
+              <button type="button" onClick={() => router.back()} className="px-5 py-2.5 rounded-xl border border-gray-300 text-gray-700 font-semibold">
+                Try Another Method
+              </button>
             </div>
           </>
         ) : (
@@ -177,7 +183,7 @@ function HitPayStatusContent() {
             <div className="animate-spin rounded-full h-14 w-14 border-b-4 border-primary_green mx-auto mb-5" />
             <h1 className="text-2xl font-bold text-gray-900 mb-2">Confirming Your Payment</h1>
             <p className="text-xs text-gray-500 mb-4 font-mono">
-              Ref: {referenceNumber} {attempts > 0 ? `(check ${attempts})` : ""}
+              Ref: {referenceNumber} {attempts > 0 ? `(check ${attempts} of 16)` : ""}
             </p>
             <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 text-xs text-blue-800 flex items-center gap-2 justify-center">
               <FiClock />

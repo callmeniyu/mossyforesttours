@@ -110,9 +110,29 @@ function PaymentPageContent() {
   } | null>(null);
   const [qrPolling, setQrPolling] = useState(false);
   const [qrCountdown, setQrCountdown] = useState<number | null>(null);
+  const [paymentNotice, setPaymentNotice] = useState<{
+    type: "warning" | "error";
+    title: string;
+    message: string;
+  } | null>(null);
   const idempotencyKeyRef = useRef<Map<string, string>>(new Map());
   // hitpay.js caches onSuccess from the FIRST HitPay.init call; always read the latest ref from here!
   const activeHitPayRef = useRef<string>("");
+  const pollContextRef = useRef<{
+    mode: "qr" | "dropin" | "redirect";
+    startedAt: number;
+    returnedAt: number | null;
+    wasHidden: boolean;
+    bfcacheBack: boolean;
+    providerLabel: string;
+  }>({
+    mode: "qr",
+    startedAt: 0,
+    returnedAt: null,
+    wasHidden: false,
+    bfcacheBack: false,
+    providerLabel: "",
+  });
 
   // 1. Parse URL booking data
   useEffect(() => {
@@ -232,21 +252,99 @@ function PaymentPageContent() {
     };
   }, [gateway, paymentIntentCreated, bookingData, loading, isCartBooking, searchParams, showToast]);
 
-  // 4. Poll HitPay status while QR / Drop-in / wallet redirect is active
+  // 4. Finite status polling while QR / Drop-in / wallet redirect is active (stops cleanly on return without payment or timeout)
   useEffect(() => {
     if ((!qrPolling && !redirectingProvider) || !hitpayRef) return;
     let cancelled = false;
     let timer: NodeJS.Timeout | undefined;
+    let pollCount = 0;
 
-    const tick = async () => {
+    if (!pollContextRef.current.startedAt) {
+      pollContextRef.current.startedAt = Date.now();
+    }
+
+    const stopWithNotice = (title: string, message: string, type: "warning" | "error" = "warning") => {
+      setQrPolling(false);
+      setRedirectingProvider("");
+      setPaymentNotice({ type, title, message });
+    };
+
+    const getTimeoutReason = (): { title: string; message: string; type: "warning" | "error" } | null => {
+      const ctx = pollContextRef.current;
+      const now = Date.now();
+      const totalElapsed = now - ctx.startedAt;
+      const returnedElapsed = ctx.returnedAt ? now - ctx.returnedAt : 0;
+
+      if (ctx.mode === "redirect") {
+        if (ctx.bfcacheBack && returnedElapsed >= 3500) {
+          return {
+            title: "Payment Not Completed",
+            message: `You returned from ${ctx.providerLabel || "the payment page"} before payment was completed. No booking was created.`,
+          };
+        }
+        if (ctx.returnedAt && returnedElapsed >= 8000) {
+          return {
+            title: "No Payment Confirmation Received",
+            message: `You switched back from ${ctx.providerLabel || "Touch 'n Go"} and no payment confirmation arrived. If you cancelled the payment, no booking was created and you can safely retry.`,
+          };
+        }
+        if (!ctx.wasHidden && totalElapsed >= 30000) {
+          return {
+            title: "Redirect Timed Out",
+            message: `Could not detect a completed payment in ${ctx.providerLabel || "the wallet app"} within 30 seconds. Please try again or pick another payment method.`,
+          };
+        }
+        if (totalElapsed >= 120000) {
+          return {
+            title: "Confirmation Wait Timed Out",
+            message: "No payment response was received from HitPay within 2 minutes. No booking was confirmed.",
+          };
+        }
+      } else if (ctx.mode === "dropin") {
+        if (ctx.returnedAt && returnedElapsed >= 5000) {
+          return {
+            title: "Payment Window Closed",
+            message: "The HitPay payment popup was closed before confirmation arrived. No booking was created.",
+          };
+        }
+        if (totalElapsed >= 90000) {
+          return {
+            title: "Confirmation Wait Timed Out",
+            message: "No confirmation response was received within 90 seconds. If your bank already approved the charge, use 'Check Status Again' below.",
+          };
+        }
+      } else if (ctx.mode === "qr") {
+        if (qrData?.qrCodeExpiry && now > new Date(qrData.qrCodeExpiry).getTime()) {
+          return {
+            title: "QR Code Expired",
+            message: "This QR code expired before payment confirmation was received. Please generate a new payment request.",
+            type: "error",
+          };
+        }
+        if (totalElapsed >= 180000) {
+          return {
+            title: "QR Confirmation Timed Out",
+            message: "No QR payment confirmation was received within 3 minutes. Please generate a new QR or check status again.",
+          };
+        }
+      }
+      return null;
+    };
+
+    const tick = async (forceSync = false) => {
+      if (cancelled) return;
+      pollCount += 1;
+      const shouldSync = forceSync || Boolean(pollContextRef.current.returnedAt) || pollCount % 3 === 0;
+
       try {
-        const res = await hitpayApi.getStatus(hitpayRef);
+        const res = await hitpayApi.getStatus(hitpayRef, shouldSync);
         const data = res?.data;
         if (cancelled) return;
 
         if (data?.status === "COMPLETED" && data?.booking?.id) {
           setQrPolling(false);
-          setRedirectingProvider(null);
+          setRedirectingProvider("");
+          setPaymentNotice(null);
           showToast({
             type: "success",
             title: "Payment Confirmed!",
@@ -256,39 +354,89 @@ function PaymentPageContent() {
           return;
         }
 
-        if (["RECOVERY_REQUIRED", "MANUAL_REFUND_REQUIRED", "FAILED", "EXPIRED"].includes(data?.status)) {
+        if (data?.status === "FAILED" || data?.status === "EXPIRED") {
+          idempotencyKeyRef.current.delete(selectedHitPayMethod || "default");
+          stopWithNotice(
+            data.status === "EXPIRED" ? "Payment Expired" : "Payment Cancelled or Failed",
+            data.lastError ||
+              `Your ${pollContextRef.current.providerLabel || "HitPay"} payment was not completed. No booking was created.`,
+            "error"
+          );
+          return;
+        }
+
+        if (["RECOVERY_REQUIRED", "MANUAL_REFUND_REQUIRED", "REFUNDED"].includes(data?.status)) {
           setQrPolling(false);
-          setRedirectingProvider(null);
+          setRedirectingProvider("");
           router.push(`/payment/hitpay-status?ref=${encodeURIComponent(hitpayRef)}`);
           return;
         }
       } catch {
-        // Keep polling gently
+        // Check timeout below
       }
-      if (!cancelled) {
-        timer = setTimeout(tick, 2500);
+
+      if (cancelled) return;
+
+      const timedOut = getTimeoutReason();
+      if (timedOut) {
+        stopWithNotice(timedOut.title, timedOut.message, timedOut.type);
+        return;
       }
+
+      timer = setTimeout(() => {
+        void tick(false);
+      }, 2500);
     };
 
-    const handleReturnToTab = () => {
-      if (document.visibilityState === "hidden") return;
+    const markHidden = () => {
+      pollContextRef.current.wasHidden = true;
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        pollContextRef.current.wasHidden = true;
+        return;
+      }
+      if (pollContextRef.current.wasHidden && !pollContextRef.current.returnedAt) {
+        pollContextRef.current.returnedAt = Date.now();
+      }
       if (timer) clearTimeout(timer);
-      void tick();
+      void tick(true);
     };
 
-    tick();
-    window.addEventListener("focus", handleReturnToTab);
-    window.addEventListener("pageshow", handleReturnToTab);
-    document.addEventListener("visibilitychange", handleReturnToTab);
+    const handleFocus = () => {
+      if (pollContextRef.current.wasHidden && !pollContextRef.current.returnedAt) {
+        pollContextRef.current.returnedAt = Date.now();
+      }
+      if (timer) clearTimeout(timer);
+      void tick(true);
+    };
+
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        pollContextRef.current.wasHidden = true;
+        pollContextRef.current.bfcacheBack = true;
+        pollContextRef.current.returnedAt = pollContextRef.current.returnedAt || Date.now();
+      }
+      if (timer) clearTimeout(timer);
+      void tick(true);
+    };
+
+    void tick(false);
+    window.addEventListener("blur", markHidden);
+    window.addEventListener("focus", handleFocus);
+    window.addEventListener("pageshow", handlePageShow);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
       cancelled = true;
       if (timer) clearTimeout(timer);
-      window.removeEventListener("focus", handleReturnToTab);
-      window.removeEventListener("pageshow", handleReturnToTab);
-      document.removeEventListener("visibilitychange", handleReturnToTab);
+      window.removeEventListener("blur", markHidden);
+      window.removeEventListener("focus", handleFocus);
+      window.removeEventListener("pageshow", handlePageShow);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [qrPolling, redirectingProvider, hitpayRef, router, showToast]);
+  }, [qrPolling, redirectingProvider, hitpayRef, qrData?.qrCodeExpiry, selectedHitPayMethod, router, showToast]);
 
   // QR expiry countdown timer
   useEffect(() => {
@@ -317,6 +465,7 @@ function PaymentPageContent() {
 
     try {
       setHitpayCreating(true);
+      setPaymentNotice(null);
       const payload = isCartBooking
         ? {
             bookingType: "cart" as const,
@@ -365,6 +514,14 @@ function PaymentPageContent() {
 
       // Embedded QR (DuitNow QR / PayNow QR / UPI QR) rendered natively inside our page
       if (res.qrCodeData?.qrCode) {
+        pollContextRef.current = {
+          mode: "qr",
+          startedAt: Date.now(),
+          returnedAt: null,
+          wasHidden: false,
+          bfcacheBack: false,
+          providerLabel: "QR Payment",
+        };
         setQrData(res.qrCodeData);
         setQrPolling(true);
         return;
@@ -380,6 +537,14 @@ function PaymentPageContent() {
         const label =
           hitpayMethods.find((m) => m.code === selectedHitPayMethod)?.label ||
           "payment partner";
+        pollContextRef.current = {
+          mode: "redirect",
+          startedAt: Date.now(),
+          returnedAt: null,
+          wasHidden: false,
+          bfcacheBack: false,
+          providerLabel: label,
+        };
         setQrPolling(true);
         setRedirectingProvider(label);
         window.location.href = directTarget;
@@ -398,7 +563,10 @@ function PaymentPageContent() {
             res.checkoutUrl || `https://${hitpayDomain}/`,
             { scheme: "https", domain: hitpayDomain },
             {
-              onClose: () => {},
+              onClose: () => {
+                pollContextRef.current.wasHidden = true;
+                pollContextRef.current.returnedAt = pollContextRef.current.returnedAt || Date.now();
+              },
               onSuccess: () => {
                 const latestRef = activeHitPayRef.current || res.referenceNumber || "";
                 router.push(`/payment/hitpay-status?ref=${encodeURIComponent(latestRef)}`);
@@ -413,6 +581,14 @@ function PaymentPageContent() {
               },
             },
           );
+          pollContextRef.current = {
+            mode: "dropin",
+            startedAt: Date.now(),
+            returnedAt: null,
+            wasHidden: false,
+            bfcacheBack: false,
+            providerLabel: "HitPay",
+          };
           window.HitPay.toggle({ paymentRequest: res.paymentRequestId });
           setQrPolling(true);
           return;
@@ -588,12 +764,17 @@ function PaymentPageContent() {
               <button
                 type="button"
                 onClick={() => {
-                  setRedirectingProvider(null);
+                  setRedirectingProvider("");
                   setQrPolling(false);
+                  setPaymentNotice({
+                    type: "warning",
+                    title: "Payment Cancelled",
+                    message: "You stopped waiting for payment confirmation. You can retry or pick another method below.",
+                  });
                 }}
                 className="w-full py-2 px-4 rounded-xl border border-gray-200 text-gray-600 text-xs font-medium hover:bg-gray-50 transition-colors"
               >
-                Choose Another Method
+                Cancel &amp; Choose Another Method
               </button>
             </div>
           </div>
@@ -622,6 +803,39 @@ function PaymentPageContent() {
                 </div>
                 {gateway === "hitpay" && hitpayEnv === "sandbox" && <span className="text-[11px] font-bold px-3 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-300">Sandbox ({hitpayCurrency})</span>}
               </div>
+
+              {paymentNotice && (
+                <div
+                  className={`mb-5 rounded-2xl border p-4 text-sm ${
+                    paymentNotice.type === "error"
+                      ? "bg-red-50 border-red-200 text-red-900"
+                      : "bg-amber-50 border-amber-200 text-amber-900"
+                  }`}
+                >
+                  <p className="font-bold">{paymentNotice.title}</p>
+                  <p className="text-xs mt-1 leading-relaxed opacity-90">{paymentNotice.message}</p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {hitpayRef && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          router.push(`/payment/hitpay-status?ref=${encodeURIComponent(hitpayRef)}`)
+                        }
+                        className="px-3 py-1.5 rounded-lg bg-white border border-current/20 text-xs font-semibold hover:bg-black/5"
+                      >
+                        Check Status
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setPaymentNotice(null)}
+                      className="px-3 py-1.5 rounded-lg bg-white/70 text-xs font-medium hover:bg-white"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* Gateway Tabs (Stripe temporarily hidden unless NEXT_PUBLIC_ENABLE_STRIPE=true) */}
               {stripeEnabled && (
